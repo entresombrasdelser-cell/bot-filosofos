@@ -185,6 +185,12 @@
       "date": "2026-12-17",
       "autor": "Aristóteles",
       "media_id": "borrador"
+    },
+    {
+      "id": "b5d375afb3a1",
+      "date": "2026-12-18",
+      "autor": "Simone de Beauvoir",
+      "media_id": "borrador"
     }
   ]
 }
