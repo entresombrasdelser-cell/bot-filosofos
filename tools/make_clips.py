@@ -8,12 +8,14 @@ Cada toma nueva se revisa sola (duración, cortes, imagen congelada, cámara que
 y se deja en output/nuevas/ con su fotograma; el workflow `clips.yml` las sube a la biblioteca (publicación `tomas`).
 
 Sin nombres, genera justo lo que falta para los próximos borradores (ver src/plan.py); si ya está todo, no gasta nada.
-Hugging Face regala unos 3 usos y 180 s de GPU al día sin cuenta: da para una toma diaria de 832x1472. Con una cuenta
-gratuita (secreto HF_TOKEN) son 300 s: una toma diaria en Full HD nativo.
+Hugging Face regala unos 3 usos y 180 s de GPU al día sin cuenta: da para una toma de 832x1472. Con una cuenta gratuita
+(secreto HF_TOKEN) son 300 s: una toma en Full HD nativo. Sin cuenta, la cuota va por dirección de internet y la de los
+servidores de GitHub se comparte: a veces ya está gastada y toca esperar a la siguiente ejecución.
 
 Uso:
     pip install gradio_client
     python tools/make_clips.py                          # la siguiente toma que falte
+    python tools/make_clips.py --upload                 # y la sube a la biblioteca (lo que hace clips.yml)
     python tools/make_clips.py --plan                   # solo muestra qué falta
     python tools/make_clips.py --stills mago-fogata-1   # solo el fotograma, para revisarlo
     python tools/make_clips.py mago-fogata-1            # esa toma (si ya hay fotograma, parte de él)
@@ -32,16 +34,17 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from src import plan, state as st  # noqa: E402
-from src.library import Library  # noqa: E402
+from src.library import RELEASE, Library  # noqa: E402
 from src.media import check_take, ffmpeg_exe, probe, subject_tops  # noqa: E402
 from src.quotes import load_quotes  # noqa: E402
 from src.scenes import motion_prompt, parse, seed, still_prompt  # noqa: E402
 
 OUT_DIR = ROOT / "output" / "nuevas"
-BAD_DIR = ROOT / "output" / "descartadas"  # tomas que no pasan el control, para poder revisarlas
+BAD = "descartada-"  # prefijo de las tomas que no pasan el control: se guardan para poder revisarlas
 TOKEN = os.environ.get("HF_TOKEN", "").strip() or None
 QUOTA = 300 if TOKEN else 180  # segundos de GPU al día: con cuenta gratuita / sin cuenta
 AHEAD = 7  # borradores que se preparan por adelantado
+PER_DAY = 2  # tomas al día como mucho (cuentan las descartadas): lo justo para crear reserva sin abusar de lo gratuito
 FPS, SECONDS, MIN_SECONDS = 24, 10.0, 8.0
 MIN_TOP = 0.24  # si los personajes del fotograma empiezan más arriba, se intenta otro: la frase necesita sitio
 
@@ -186,7 +189,7 @@ def make_take(name: str, still: Path, left: float) -> Path:
         problem = check_take(raw, MIN_SECONDS, still_camera=parse(name)[1] != "camino")
         print(f"  {what} (en {time.time() - t:.0f} s): {problem or 'correcta'}", flush=True)
         left -= 2 * (time.time() - t)
-        out = (BAD_DIR if problem else OUT_DIR) / f"{name}.mp4"
+        out = OUT_DIR / f"{BAD if problem else ''}{name}.mp4"
         out.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run([ffmpeg_exe(), "-y", "-loglevel", "error", "-i", str(raw), "-an", "-c:v", "copy",
                         "-movflags", "+faststart", str(out)], check=True)
@@ -220,12 +223,26 @@ def missing(lib: Library, ahead: int = AHEAD) -> list[str]:
     return out
 
 
+def upload() -> None:
+    """Sube lo generado a la biblioteca: la publicación `tomas` de GitHub."""
+    files = [str(f) for f in OUT_DIR.glob("*") if not f.name.startswith("_")]
+    if not files:
+        return
+    if subprocess.run(["gh", "release", "view", RELEASE], capture_output=True).returncode:
+        subprocess.run(["gh", "release", "create", RELEASE, "--latest=false", "--title", "Biblioteca de tomas", "--notes",
+                        "Tomas generadas para los videos: las usa el bot. Un .jpg sin .mp4 es un fotograma aún sin animar; "
+                        f"«{BAD}…» son las que no pasaron el control de calidad."], check=True)
+    subprocess.run(["gh", "release", "upload", RELEASE, *files, "--clobber"], check=True)
+    print("En la biblioteca: " + ", ".join(Path(f).name for f in files))
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("names", nargs="*", help="tomas concretas (mago-fogata-1); por defecto, la siguiente que falte")
     ap.add_argument("--stills", action="store_true", help="solo los fotogramas iniciales")
     ap.add_argument("--plan", action="store_true", help="solo muestra qué tomas faltan para los próximos borradores")
     ap.add_argument("--ahead", type=int, default=AHEAD, help="borradores que se preparan por adelantado")
+    ap.add_argument("--upload", action="store_true", help="sube lo generado a la biblioteca de GitHub")
     args = ap.parse_args()
 
     bad = [n for n in args.names if not parse(n)]
@@ -242,6 +259,9 @@ def main() -> int:
     print("Faltan: " + ", ".join(n + (" (con fotograma)" if n in stills else "") for n in todo), flush=True)
     if args.plan:
         return 0
+    if not args.names and lib.made_since(22) >= PER_DAY:
+        print(f"Hoy ya se generaron {PER_DAY} tomas: sigo mañana.")
+        return 0
     try:
         for name in todo if args.names else todo[:1]:  # una por ejecución: lo que da la cuota de un día
             left = QUOTA
@@ -255,6 +275,8 @@ def main() -> int:
                 print(f"  -> {out.relative_to(ROOT)}: {probe(out)}", flush=True)
     except QuotaError as e:
         print(f"Cuota gratuita agotada por ahora ({e}). Sigue en la próxima ejecución.")
+    if args.upload:
+        upload()
     return 0
 
 

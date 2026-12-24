@@ -13,6 +13,7 @@ import os
 import re
 import subprocess
 from collections.abc import Iterable
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
@@ -40,7 +41,7 @@ def repo() -> str | None:
 
 
 def remote_files() -> dict[str, dict]:
-    """Archivos de la publicación `tomas`: nombre -> {"url", "size"}. Vacío si no existe o no hay conexión."""
+    """Archivos de la publicación `tomas`: nombre -> {"url", "size", "created"}. Vacío si no existe o no hay conexión."""
     slug = repo()
     if not slug:
         return {}
@@ -62,7 +63,8 @@ def remote_files() -> dict[str, dict]:
             r.raise_for_status()
             for a in r.json():
                 if a["state"] == "uploaded":
-                    files[a["name"]] = {"url": a["browser_download_url"], "size": a["size"]}
+                    files[a["name"]] = {"url": a["browser_download_url"], "size": a["size"],
+                                        "created": datetime.fromisoformat(a["created_at"].replace("Z", "+00:00"))}
             if len(r.json()) < 100:
                 return files
             page += 1
@@ -81,6 +83,11 @@ class Library:
     def _names(self, ext: str) -> set[str]:
         files = [*self.remote, *self.local]
         return {f[:-len(ext)] for f in files if f.endswith(ext) and parse(f[:-len(ext)])}
+
+    def made_since(self, hours: float) -> int:
+        """Tomas generadas en las últimas horas, también las descartadas (`descartada-<nombre>.mp4`)."""
+        limit = datetime.now(timezone.utc) - timedelta(hours=hours)
+        return sum(f.endswith(".mp4") and a["created"] > limit for f, a in self.remote.items())
 
     def takes(self) -> set[str]:
         return self._names(".mp4")

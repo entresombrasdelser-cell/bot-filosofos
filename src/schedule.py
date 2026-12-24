@@ -19,7 +19,7 @@ from . import state as st
 
 SEND_AT = time(22, 0)
 LATE_UNTIL = time(2, 0)  # si a las 22:00 falló, aún se manda hasta esta hora de la madrugada
-MARGIN = 12 * 60  # el video se empieza a montar al menos estos segundos antes de la hora
+MARGIN = 15 * 60  # el bot despierta al menos estos segundos antes de la hora, para generar (si falta) y montar
 
 
 @dataclass(frozen=True)

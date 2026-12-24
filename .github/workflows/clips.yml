@@ -1,11 +1,12 @@
 name: Generar tomas (caballero, mago y gatos)
 
 # Prepara las tomas de los próximos borradores con los Spaces gratuitos de Hugging Face (ver tools/make_clips.py) y las
-# guarda en la biblioteca: la publicación "tomas" (pestaña Releases). Una toma por ejecución y dos ejecuciones al día como
-# mucho: la que lanza cada noche el borrador y la del cron. Si los próximos 7 borradores ya tienen la suya, no hace nada.
+# guarda en la biblioteca: la publicación "tomas" (pestaña Releases). Una toma por ejecución y dos al día como mucho. Hay
+# varios turnos porque a menudo la cuota gratuita del servidor que toca ya está gastada (el rechazo no consume nada). Si
+# los próximos 7 borradores ya tienen su toma, termina sin hacer nada.
 on:
   schedule:
-    - cron: "28 12 * * *"
+    - cron: "28 */3 * * *"
   workflow_dispatch:
     inputs:
       tomas:
@@ -47,31 +48,12 @@ jobs:
       - name: Instalar dependencias
         run: pip install -q -r requirements.txt gradio_client
 
-      - name: Generar lo que falte
+      - name: Generar lo que falte y guardarlo en la biblioteca
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           TOMAS: ${{ inputs.tomas }}
           SOLO: ${{ inputs.solo_fotogramas }}
         run: |
-          args=($TOMAS)
-          if [ "$SOLO" = "true" ]; then args=(--stills "${args[@]}"); fi
+          args=(--upload $TOMAS)
+          if [ "$SOLO" = "true" ]; then args+=(--stills); fi
           timeout 25m python tools/make_clips.py "${args[@]}" || echo "::warning::Generación interrumpida; se reintentará."
-
-      - name: Conservar las descartadas para revisarlas
-        uses: actions/upload-artifact@v4
-        with:
-          name: descartadas
-          path: output/descartadas/
-          if-no-files-found: ignore
-          retention-days: 7
-
-      - name: Guardar en la biblioteca
-        run: |
-          shopt -s nullglob
-          files=(output/nuevas/*)
-          if [ ${#files[@]} -gt 0 ]; then
-            gh release view tomas > /dev/null 2>&1 || gh release create tomas --latest=false --title "Biblioteca de tomas" \
-              --notes "Tomas generadas para los videos (las usa el bot; no borrar). Un .jpg sin .mp4 es un fotograma aún sin animar."
-            gh release upload tomas "${files[@]}" --clobber
-            printf 'Guardado: %s\n' "${files[@]##*/}" >> "$GITHUB_STEP_SUMMARY"
-          fi

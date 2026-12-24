@@ -115,6 +115,16 @@ jobs:
       - name: Instalar dependencias
         run: pip install -q -r requirements.txt
 
+      - name: Último intento de generar la toma de hoy, si falta
+        if: ${{ !(github.event_name == 'workflow_dispatch' && !inputs.programado) }}
+        continue-on-error: true
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pip install -q gradio_client
+          timeout 9m python tools/make_clips.py --ahead 1 --upload
+
       - name: Ejecutar bot
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}

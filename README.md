@@ -42,8 +42,10 @@ cámara no se acerque y que los personajes dejen sitio a la frase.
 Las tomas se llaman `<personaje>-<escena>-<n>` y están en la publicación (*Releases*) **`tomas`**; las revisadas a mano,
 en `assets/tomas/`. Un `.jpg` sin `.mp4` es un fotograma que aún falta animar. Para no usar más una toma, bórrala de ahí.
 
-`clips.yml` hace una toma por ejecución, dos veces al día como mucho, y para cuando los próximos 7 borradores ya tienen la
-suya. Desde *Actions → Generar tomas → Run workflow* se puede pedir una concreta (p. ej. `mago-fogata-2`).
+`clips.yml` hace una toma por ejecución y dos al día como mucho, y para cuando los próximos 7 borradores ya tienen la suya.
+Si la de hoy aún falta, el bot lo intenta una última vez antes de las 22:00; si no hay suerte, usa la más parecida que haya.
+Desde *Actions → Generar tomas → Run workflow* se puede pedir una concreta (p. ej. `mago-fogata-2`). Las que no pasan el
+control quedan como `descartada-…` para poder verlas.
 
 ```bash
 pip install -r requirements.txt gradio_client
@@ -55,9 +57,10 @@ python tools/make_clips.py --stills mago-fogata-2   # solo el fotograma, para re
 El aspecto de los personajes, los lugares y los movimientos se cambian en `src/scenes.py` (`K` y `KC` son el caballero y su
 gato; `W` y `WC`, el mago y el suyo).
 
-**Full HD nativo (opcional, gratis):** sin cuenta, Hugging Face da unos 180 s de GPU al día y las tomas salen a 832×1472
-(el montaje las amplía a 1080×1920). Con una cuenta gratuita son 300 s y salen directamente a 1088×1920: crea la cuenta,
-genera un token de lectura en *Settings → Access Tokens* y guárdalo con `gh secret set HF_TOKEN`.
+**Más fiable y en Full HD nativo (opcional, gratis):** sin cuenta, Hugging Face da unos 180 s de GPU al día por dirección
+de internet, y la de los servidores de GitHub es compartida; las tomas salen a 832×1472 (el montaje las amplía a
+1080×1920). Con una cuenta gratuita son 300 s propios y salen directamente a 1088×1920: crea la cuenta, genera un token
+de lectura en *Settings → Access Tokens* y guárdalo con `gh secret set HF_TOKEN`.
 
 ## Configuración de Telegram (una vez)
 1. En Telegram, abre **@BotFather** → `/newbot` → elige nombre y usuario → copia el **token**.
