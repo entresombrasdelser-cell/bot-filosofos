@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from . import state as st
 from .quotes import Quote, pick_quote
-from .scenes import PERSONAJES
+from .scenes import MONSTER, PERSONAJES, parse
 
 
 @dataclass(frozen=True)
@@ -17,6 +17,7 @@ class Item:
     quote: Quote
     personaje: str
     seed: int
+    monster: bool = False  # con una lata de Monster (el caballero o el gato)
 
 
 def pick_personaje(tema: str, seed: int) -> str:
@@ -27,13 +28,19 @@ def pick_personaje(tema: str, seed: int) -> str:
 
 
 def upcoming(quotes: list[Quote], state: dict, count: int = 1) -> list[Item]:
-    """Los próximos `count` borradores, en orden."""
+    """Los próximos `count` borradores, en orden. La lata de Monster sale siempre que la escena tenga una versión con
+    ella, pero nunca en dos borradores seguidos."""
     used = [p["id"] for p in state["published"]]
+    sent = st.entries(state)
+    last = parse(sent[-1].get("toma", "")) if sent else None
+    monster = bool(last and last.monster)
     items = []
     for _ in range(count):
         seed = len(used)
         quote = pick_quote(quotes, used, seed)
-        items.append(Item(quote, pick_personaje(quote.tema, seed), seed))
+        personaje = pick_personaje(quote.tema, seed)
+        monster = not monster and (personaje, quote.escena) in MONSTER
+        items.append(Item(quote, personaje, seed, monster))
         used.append(quote.id)
     return items
 

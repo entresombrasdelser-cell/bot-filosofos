@@ -190,7 +190,7 @@ def make_take(name: str, still: Path, left: float, big: bool = False) -> Path:
             down.add(space)
             _fail(what, e)
             continue
-        problem = check_take(raw, MIN_SECONDS, still_camera=parse(name)[1] != "camino")
+        problem = check_take(raw, MIN_SECONDS, still_camera=parse(name).escena != "camino")
         print(f"  {what} (en {time.time() - t:.0f} s): {problem or 'correcta'}", flush=True)
         left -= 2 * (time.time() - t)
         out = OUT_DIR / f"{BAD if problem else ''}{name}.mp4"
@@ -203,7 +203,7 @@ def make_take(name: str, still: Path, left: float, big: bool = False) -> Path:
 
 def missing(lib: Library, ahead: int = AHEAD) -> list[str]:
     """Tomas que faltan para los próximos borradores, por orden de urgencia. Si ya hay un fotograma sin animar de esa
-    combinación de personaje y escena, se aprovecha."""
+    combinación (personaje, escena, con o sin lata de Monster), se aprovecha."""
     state = st.load_state(ROOT / "published.json")
     used = set(plan.used_takes(state))
     takes, stills = lib.takes(), lib.stills()
@@ -211,17 +211,17 @@ def missing(lib: Library, ahead: int = AHEAD) -> list[str]:
     known = takes | stills | used
     out = []
     for item in plan.upcoming(load_quotes(ROOT / "frases.csv"), state, ahead):
-        combo = (item.personaje, item.quote.escena)
-        ready = next((n for n in free if parse(n)[:2] == combo), None)
+        combo = (item.personaje, item.quote.escena, item.monster)
+        ready = next((n for n in free if parse(n)[:3] == combo), None)
         if ready:
             free.remove(ready)
             continue
-        name = next((n for n in half if parse(n)[:2] == combo), None)
+        name = next((n for n in half if parse(n)[:3] == combo), None)
         if name:
             half.remove(name)
         else:
-            n = 1 + max((parse(k)[2] for k in known if parse(k)[:2] == combo), default=0)
-            name = f"{combo[0]}-{combo[1]}-{n}"
+            n = 1 + max((parse(k).n for k in known if parse(k)[:3] == combo), default=0)
+            name = f"{item.personaje}-{item.quote.escena}{'-monster' if item.monster else ''}-{n}"
             known.add(name)
         out.append(name)
     return out

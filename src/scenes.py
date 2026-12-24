@@ -1,7 +1,8 @@
 """Qué se ve en los videos: personajes, escenas y lugares, con los textos que los generan.
 
 Una "toma" es un plano único y continuo de ~10 s, llamado <personaje>-<escena>-<n>: `caballero-fogata-1`,
-`caballero-fogata-2`… (cada número cambia de lugar y de semilla; se puede seguir contando sin límite).
+`caballero-fogata-2`… (cada número cambia de lugar y de semilla; se puede seguir contando sin límite). Las que llevan
+una lata de Monster se llaman <personaje>-<escena>-monster-<n> (ver MONSTER).
 
 Cada toma sale de dos textos en inglés (los modelos lo entienden mejor):
     still_prompt(nombre)   el fotograma inicial: quién, dónde, luz y encuadre
@@ -19,6 +20,7 @@ from __future__ import annotations
 
 import re
 import zlib
+from typing import NamedTuple
 
 PERSONAJES = ("caballero", "mago", "ambos")
 ESCENAS = ("combate", "demonios", "asedio", "fogata", "heridos", "camino", "vigilia")
@@ -49,6 +51,8 @@ W = ("an old wizard in a long black hooded robe of heavy worn wool, with a long 
 WC = "his companion, a sleek real black cat with natural feline anatomy, glossy black fur and glowing golden eyes"
 CATS = ("exactly two real black cats with natural feline anatomy: one wearing a miniature suit of jet-black plate armor "
         "with a small open-faced helmet, the other without armor, sleek, with glowing golden eyes")
+CAN_WHITE = "a tall slim white and silver can of Monster Energy Ultra with the clawed M logo"
+CAN_BLACK = "a tall black can of Monster Energy Zero Sugar with the bright green clawed M logo"
 
 # ------------------------------------------------------------------ estilo y cámara
 
@@ -303,29 +307,92 @@ SCENES = {
     },
 }
 
-NAME = re.compile(rf"({'|'.join(PERSONAJES)})-({'|'.join(ESCENAS)})-(\d+)")
+# ------------------------------------------------------------------ con una lata de Monster
+# (personaje, escena) -> versiones (fotograma, movimiento), que se van turnando. Solo en escenas de descanso: en las de
+# oración y combate no pega. Cuándo toca una de estas lo decide src/plan.py.
+
+SIP = ("The knight slowly lifts the {can} can to his lips, takes one long calm sip and lowers it again to his knee, "
+       "breathing out. The can is rigid metal and keeps its exact shape and design in his hand.")
+LAP = ("laps the drink from the top of the {can} can with small quick licks of its pink tongue, pauses to lick its nose, and "
+       "goes back to lapping. It stays crouched on its four paws. The can stands still on the stone and keeps its exact "
+       "shape and design.")
+MONSTER = {
+    ("caballero", "asedio"): [(
+        f"Seen from the side, {K_FACE}, sits on a rock on a hilltop, one forearm resting on his knee, holding {CAN_WHITE} "
+        f"in his gauntleted hand, the logo clearly visible. Right beside him, looking the same way, sits {KC}. They calmly "
+        "watch a huge black medieval castle under siege far away in the valley: fires on its walls, siege towers and "
+        "hundreds of tiny torches of an advancing army.",
+        f"{SIP.format(can='white')} His hair and cape move in the wind. The armored black cat remains sitting beside him, "
+        "turning its ears and moving the tip of its tail. Far away burning arrows fly in slow arcs over the castle walls, "
+        "fires flare up and the torches of the army advance like a river of light."),
+    ],
+    ("caballero", "fogata"): [(
+        f"{K_FACE[0].upper()}{K_FACE[1:]}, sits by a small campfire, his longsword resting beside him, looking down at his "
+        f"cat with quiet affection. Next to him, on a low flat stone, stands {CAN_BLACK}, open, the logo clearly visible in "
+        f"the firelight. Crouched on its four paws at the stone, its head leaning over the top of the can to drink from it, "
+        f"is {KC}.",
+        f"The armored black cat {LAP.format(can='black')} The knight watches it, breathing slowly, with a faint smile. The "
+        "campfire crackles and warm light dances over the black armor. Sparks rise from the fire and fade in the dark."),
+        (
+        f"{K_FACE[0].upper()}{K_FACE[1:]}, sits by a small campfire, one forearm resting on his knee, holding {CAN_WHITE} in "
+        "his gauntleted hand, the logo clearly visible in the firelight, his longsword resting beside him. Curled up close "
+        f"to him, warm firelight on its fur and armor, lies {KC}.",
+        f"{SIP.format(can='white')} He looks into the flames. The armored black cat remains lying down, breathing calmly, "
+        "flicks an ear and slowly blinks. The campfire crackles, warm light dances over the black armor, sparks rise and "
+        "fade in the dark."),
+    ],
+    ("caballero", "heridos"): [(
+        f"After the battle, {K_FACE}, sits on the ground leaning back against a broken cart, exhausted, the black armor dented "
+        f"and cracked with dark dried blood on one shoulder, one forearm resting on his raised knee, holding {CAN_BLACK} in "
+        "his gauntleted hand, the logo clearly visible. His longsword is planted in the ground beside him. Leaning against "
+        f"his leg and looking up at him, sits {KC}, its small cloak torn.",
+        f"{SIP.format(can='black')} He breathes heavily, his breath turning to vapour in the cold air. The armored black cat "
+        "remains sitting against his leg, looks up at him and slowly blinks. His torn cape moves in the wind."),
+    ],
+    ("mago", "fogata"): [(
+        f"{W[0].upper()}{W[1:]}, sits by a small campfire, looking down at his cat with amusement. Next to him, on a low flat "
+        f"stone, stands {CAN_WHITE}, open, the logo clearly visible in the firelight. Crouched on its four paws at the "
+        f"stone, its head leaning over the top of the can to drink from it, is {WC}.",
+        f"The black cat {LAP.format(can='white')} The old wizard watches it, breathing slowly, and strokes his beard. The "
+        "campfire crackles and warm light dances over his face. Sparks rise from the fire and fade in the dark."),
+    ],
+}
+
+NAME = re.compile(rf"({'|'.join(PERSONAJES)})-({'|'.join(ESCENAS)})(-monster)?-(\d+)")
 
 
-def parse(name: str) -> tuple[str, str, int] | None:
-    """"mago-fogata-2" -> ("mago", "fogata", 2); None si no es el nombre de una toma."""
+class Toma(NamedTuple):
+    personaje: str
+    escena: str
+    monster: bool
+    n: int
+
+
+def parse(name: str) -> Toma | None:
+    """"mago-fogata-2" -> ("mago", "fogata", False, 2); None si no es el nombre de una toma."""
     m = NAME.fullmatch(name)
-    return (m[1], m[2], int(m[3])) if m else None
+    toma = Toma(m[1], m[2], bool(m[3]), int(m[4])) if m else None
+    return None if toma and toma.monster and toma[:2] not in MONSTER else toma
 
 
 def seed(name: str) -> int:
     return zlib.crc32(name.encode()) % 2_000_000_000
 
 
+def _texts(name: str) -> tuple[dict, tuple[str, str], tuple[str, str]]:
+    """De una toma: su escena, los textos (fotograma, movimiento) de sus personajes y los del lugar."""
+    toma = parse(name)
+    sc = SCENES[toma.escena]
+    versions = MONSTER[toma[:2]] if toma.monster else [sc[toma.personaje]]
+    return sc, versions[(toma.n - 1) % len(versions)], sc["lugares"][(toma.n - 1) % len(sc["lugares"])]
+
+
 def still_prompt(name: str) -> str:
-    personaje, escena, n = parse(name)
-    sc = SCENES[escena]
-    place = sc["lugares"][(n - 1) % len(sc["lugares"])][0]
-    return f"{FRAMING.format(sky=sc['sky'])} {sc[personaje][0]} The scene takes place at night {place}. {LOOK}"
+    sc, who, where = _texts(name)
+    return f"{FRAMING.format(sky=sc['sky'])} {who[0]} The scene takes place at night {where[0]}. {LOOK}"
 
 
 def motion_prompt(name: str) -> str:
-    personaje, escena, n = parse(name)
-    sc = SCENES[escena]
-    ambient = sc["lugares"][(n - 1) % len(sc["lugares"])][1]
-    return (f"Cinematic live-action, dark medieval fantasy at night. {sc[personaje][1]} "
-            f"{ambient[0].upper()}{ambient[1:]}. {SHOT.format(camera=sc['camera'])}")
+    sc, who, where = _texts(name)
+    return (f"Cinematic live-action, dark medieval fantasy at night. {who[1]} {where[1][0].upper()}{where[1][1:]}. "
+            f"{SHOT.format(camera=sc['camera'])}")
