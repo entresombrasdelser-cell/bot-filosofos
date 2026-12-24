@@ -42,8 +42,9 @@ Si algo falla, el bot avisa por Telegram y lo reintenta.
 inicial y **LTX-2.5** lo anima 10 s a 24 fps. Antes de guardarla comprueba que dure lo debido, que no tenga cortes, que la
 cámara no se acerque y que los personajes dejen sitio a la frase.
 
-Las tomas se llaman `<personaje>-<escena>-<n>` (con la lata, `<personaje>-<escena>-monster-<n>`) y están en la publicación (*Releases*) **`tomas`**; las revisadas a mano,
-en `assets/tomas/`. Un `.jpg` sin `.mp4` es un fotograma que aún falta animar. Para no usar más una toma, bórrala de ahí.
+Las tomas se llaman `<personaje>-<escena>-<n>` (con la lata, `<personaje>-<escena>-monster-<n>`) y están en la publicación
+(*Releases*) **`tomas`**; las revisadas a mano, en `assets/tomas/`. Un `.jpg` sin `.mp4` es un fotograma que aún falta
+animar. Para no usar más una toma, bórrala de ahí.
 
 `clips.yml` hace una toma por ejecución y dos al día como mucho, y para cuando los próximos 7 borradores ya tienen la suya.
 Si la de hoy aún falta, el bot lo intenta una última vez antes de las 22:00; si no hay suerte, usa la más parecida que haya.
