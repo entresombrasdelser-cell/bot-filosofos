@@ -38,6 +38,7 @@ from src.quotes import load_quotes  # noqa: E402
 from src.scenes import motion_prompt, parse, seed, still_prompt  # noqa: E402
 
 OUT_DIR = ROOT / "output" / "nuevas"
+BAD_DIR = ROOT / "output" / "descartadas"  # tomas que no pasan el control, para poder revisarlas
 TOKEN = os.environ.get("HF_TOKEN", "").strip() or None
 QUOTA = 300 if TOKEN else 180  # segundos de GPU al día: con cuenta gratuita / sin cuenta
 AHEAD = 7  # borradores que se preparan por adelantado
@@ -185,11 +186,11 @@ def make_take(name: str, still: Path, left: float) -> Path:
         problem = check_take(raw, MIN_SECONDS, still_camera=parse(name)[1] != "camino")
         print(f"  {what} (en {time.time() - t:.0f} s): {problem or 'correcta'}", flush=True)
         left -= 2 * (time.time() - t)
+        out = (BAD_DIR if problem else OUT_DIR) / f"{name}.mp4"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run([ffmpeg_exe(), "-y", "-loglevel", "error", "-i", str(raw), "-an", "-c:v", "copy",
+                        "-movflags", "+faststart", str(out)], check=True)
         if not problem:
-            OUT_DIR.mkdir(parents=True, exist_ok=True)
-            out = OUT_DIR / f"{name}.mp4"
-            subprocess.run([ffmpeg_exe(), "-y", "-loglevel", "error", "-i", str(raw), "-an", "-c:v", "copy",
-                            "-movflags", "+faststart", str(out)], check=True)
             return out
 
 

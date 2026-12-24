@@ -57,6 +57,14 @@ jobs:
           if [ "$SOLO" = "true" ]; then args=(--stills "${args[@]}"); fi
           timeout 25m python tools/make_clips.py "${args[@]}" || echo "::warning::Generación interrumpida; se reintentará."
 
+      - name: Conservar las descartadas para revisarlas
+        uses: actions/upload-artifact@v4
+        with:
+          name: descartadas
+          path: output/descartadas/
+          if-no-files-found: ignore
+          retention-days: 7
+
       - name: Guardar en la biblioteca
         run: |
           shopt -s nullglob

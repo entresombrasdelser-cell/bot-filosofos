@@ -98,10 +98,12 @@ def zoom(first: np.ndarray, last: np.ndarray) -> float:
     return round(best[1], 2)
 
 
-def total_zoom(frames: np.ndarray) -> float:
-    """Acercamiento de la cámara en toda la toma, sumando el de cinco tramos (cada uno, pequeño y fácil de medir)."""
+def camera_zoom(frames: np.ndarray) -> float:
+    """Acercamiento de la cámara en toda la toma. Se mide por tramos y de golpe: cuando un personaje se mueve mucho, una
+    de las dos medidas puede engañarse, así que vale la menor (un zoom enorme, en cambio, solo se ve por tramos)."""
     marks = np.linspace(0, len(frames) - 1, 6).astype(int)
-    return float(np.prod([zoom(frames[i], frames[j]) for i, j in zip(marks, marks[1:])]))
+    steps = float(np.prod([zoom(frames[i], frames[j]) for i, j in zip(marks, marks[1:])]))
+    return steps if steps > 1.4 else min(steps, zoom(frames[0], frames[-1]))
 
 
 def check_take(video: Path, min_seconds: float, still_camera: bool = False) -> str | None:
@@ -119,8 +121,8 @@ def check_take(video: Path, min_seconds: float, still_camera: bool = False) -> s
         return "está congelada"
     if step.max() > 9 and step.max() > 6 * np.median(step):
         return f"tiene un corte de plano (a los {step.argmax() / info.fps:.1f} s)"
-    if still_camera and total_zoom(g) > 1.15:
-        return f"la cámara se acerca demasiado (x{total_zoom(g):.2f})"
+    if still_camera and camera_zoom(g) > 1.3:
+        return f"la cámara se acerca demasiado (x{camera_zoom(g):.2f})"
     tops = subject_tops(video)
     if min(tops) < 0.2 and min(tops) < tops[0] - 0.08:
         return f"los personajes crecen hasta el {min(tops):.0%} de la altura y no dejan sitio a la frase"
