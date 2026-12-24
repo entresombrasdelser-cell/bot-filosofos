@@ -5,7 +5,7 @@ la hora a la que arranca: en cuanto despierta, pregunta aquí cuánto falta para
 (los entornos `espera-1h`…`espera-23h` del repositorio), que no ocupa ninguna máquina y sí es puntual.
 
 Solo usa la biblioteca estándar: se ejecuta antes de instalar nada.
-    python -m src.schedule   # imprime horas=<N> y dia=<AAAA-MM-DD> para el workflow
+    python -m src.schedule   # imprime horas=<N>, horas2=<N> y dia=<AAAA-MM-DD> para el workflow
 """
 from __future__ import annotations
 
@@ -43,13 +43,16 @@ def next_turn(now: datetime, last: date | None) -> Turn:
     return Turn(day, max(0, round((target - now.astimezone(timezone.utc)).total_seconds())))
 
 
-def timer_hours(turn: Turn) -> int:
-    """Horas enteras de temporizador; el resto (hasta ~1 h) lo espera el bot con el video ya montado."""
-    return min(max(0, turn.wait - MARGIN) // 3600, 23)
+def timer_hours(turn: Turn) -> tuple[int, int]:
+    """Horas enteras de temporizador, repartidas en dos seguidos de 23 h como mucho: tras un envío manual por la mañana
+    faltan más de 24 h para el siguiente. El resto (hasta ~1 h) lo espera el bot con el video ya montado."""
+    total = max(0, turn.wait - MARGIN) // 3600
+    first = min(total, 23)
+    return first, min(total - first, 23)
 
 
 if __name__ == "__main__":
     root = Path(__file__).resolve().parent.parent
     turn_ = next_turn(local_now(), st.last_published_date(st.load_state(root / "published.json")))
-    print(f"horas={timer_hours(turn_)}")
+    print("horas={}\nhoras2={}".format(*timer_hours(turn_)))
     print(f"dia={turn_.day.isoformat()}")

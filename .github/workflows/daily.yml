@@ -44,6 +44,7 @@ jobs:
     outputs:
       go: ${{ steps.turno.outputs.go }}
       horas: ${{ steps.turno.outputs.horas }}
+      horas2: ${{ steps.turno.outputs.horas2 }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,7 +60,7 @@ jobs:
           MANUAL: ${{ github.event_name == 'workflow_dispatch' && !inputs.programado }}
         run: |
           if [ "$MANUAL" = "true" ]; then
-            printf 'go=true\nhoras=0\n' >> "$GITHUB_OUTPUT"
+            printf 'go=true\nhoras=0\nhoras2=0\n' >> "$GITHUB_OUTPUT"
           elif [ "$(gh run list -R "$GITHUB_REPOSITORY" --workflow daily.yml --status waiting --json databaseId --jq length)" != "0" ]; then
             echo "Ya hay un envío armado con su temporizador: no hago nada."
             echo "go=false" >> "$GITHUB_OUTPUT"
@@ -78,10 +79,20 @@ jobs:
     steps:
       - run: echo "Ya casi es la hora."
 
+  espera2: # solo si faltan más de 24 h (tras un envío manual hecho antes de las 22:00)
+    name: Segundo temporizador
+    needs: [turno, espera]
+    if: needs.turno.outputs.go == 'true' && needs.turno.outputs.horas2 != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: espera-${{ needs.turno.outputs.horas2 }}h
+    steps:
+      - run: echo "Ya casi es la hora."
+
   borrador:
     name: Montar y mandar el borrador
-    needs: [turno, espera]
-    if: ${{ !cancelled() && needs.turno.outputs.go == 'true' && needs.espera.result != 'failure' }}
+    needs: [turno, espera, espera2]
+    if: ${{ !cancelled() && needs.turno.outputs.go == 'true' && needs.espera.result != 'failure' && needs.espera2.result != 'failure' }}
     runs-on: ubuntu-latest
     timeout-minutes: 110 # incluye la última hora de espera, ya con el video montado
     concurrency:
