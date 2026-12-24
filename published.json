@@ -203,6 +203,13 @@
       "date": "2026-12-20",
       "autor": "Jean-Jacques Rousseau",
       "media_id": "borrador"
+    },
+    {
+      "id": "f5a0c324cd17",
+      "date": "2026-12-24",
+      "autor": "Meister Eckhart",
+      "media_id": "borrador",
+      "toma": "caballero-vigilia-1"
     }
   ]
 }
