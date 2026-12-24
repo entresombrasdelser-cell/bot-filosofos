@@ -57,10 +57,11 @@ python tools/make_clips.py --stills mago-fogata-2   # solo el fotograma, para re
 El aspecto de los personajes, los lugares y los movimientos se cambian en `src/scenes.py` (`K` y `KC` son el caballero y su
 gato; `W` y `WC`, el mago y el suyo).
 
-**Más fiable y en Full HD nativo (opcional, gratis):** sin cuenta, Hugging Face da unos 180 s de GPU al día por dirección
-de internet, y la de los servidores de GitHub es compartida; las tomas salen a 832×1472 (el montaje las amplía a
-1080×1920). Con una cuenta gratuita son 300 s propios y salen directamente a 1088×1920: crea la cuenta, genera un token
-de lectura en *Settings → Access Tokens* y guárdalo con `gh secret set HF_TOKEN`.
+**Más fiable y con más resolución (opcional, gratis):** sin cuenta, Hugging Face da 2-3 minutos de GPU al día por
+dirección de internet, y la de los servidores de GitHub es compartida: a veces ya está gastada. Con una cuenta gratuita
+son 5 minutos propios: dos tomas al día de 832×1472 hasta tener 3 de reserva y, después, una al día de 960×1728. Para
+activarlo: crea la cuenta, genera un token de tipo *Read* en *Settings → Access Tokens* y guárdalo con
+`gh secret set HF_TOKEN`.
 
 ## Configuración de Telegram (una vez)
 1. En Telegram, abre **@BotFather** → `/newbot` → elige nombre y usuario → copia el **token**.

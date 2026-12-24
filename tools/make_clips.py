@@ -8,9 +8,10 @@ Cada toma nueva se revisa sola (duración, cortes, imagen congelada, cámara que
 y se deja en output/nuevas/ con su fotograma; el workflow `clips.yml` las sube a la biblioteca (publicación `tomas`).
 
 Sin nombres, genera justo lo que falta para los próximos borradores (ver src/plan.py); si ya está todo, no gasta nada.
-Hugging Face regala unos 3 usos y 180 s de GPU al día sin cuenta: da para una toma de 832x1472. Con una cuenta gratuita
-(secreto HF_TOKEN) son 300 s: una toma en Full HD nativo. Sin cuenta, la cuota va por dirección de internet y la de los
-servidores de GitHub se comparte: a veces ya está gastada y toca esperar a la siguiente ejecución.
+Hugging Face regala unos 3 usos y 180 s de GPU al día sin cuenta: da para una toma de 832x1472. La cuota va por dirección
+de internet y la de los servidores de GitHub se comparte: a veces ya está gastada y toca esperar a la siguiente ejecución.
+Con una cuenta gratuita (secreto HF_TOKEN) son 300 s propios: dos tomas al día como esa mientras se crea la reserva
+(RESERVE) y, a partir de ahí, una de mayor resolución.
 
 Uso:
     pip install gradio_client
@@ -43,6 +44,7 @@ BAD = "descartada-"  # prefijo de las tomas que no pasan el control: se guardan 
 TOKEN = os.environ.get("HF_TOKEN", "").strip() or None
 QUOTA = 300 if TOKEN else 180  # segundos de GPU al día: con cuenta gratuita / sin cuenta
 AHEAD = 7  # borradores que se preparan por adelantado
+RESERVE = 3  # con cuenta: tomas de reserva que hay que tener antes de pedirlas más grandes (gastan el doble)
 PER_DAY = 2  # tomas al día como mucho (cuentan las descartadas): lo justo para crear reserva sin abusar de lo gratuito
 FPS, SECONDS, MIN_SECONDS = 24, 10.0, 8.0
 MIN_TOP = 0.24  # si los personajes del fotograma empiezan más arriba, se intenta otro: la frase necesita sitio
@@ -65,15 +67,14 @@ VIDEO_SPACES = [
     ("AlexCdDg/ltx-2-5-opti", "/generate_video", lambda px: int(max(16, 12 + px / 4e6))),
     ("ukrulesok/LTX-2.5-Distilled", "/generate_video", lambda px: int(max(16, 12 + px / 4e6))),
 ]
-VIDEO_SIZES = [(832, 1472), (768, 1344), (704, 1280), (640, 1152)]  # múltiplos de 64
-if TOKEN:
-    VIDEO_SIZES = [(1088, 1920), (960, 1728), (896, 1600), *VIDEO_SIZES]
+VIDEO_SIZES = [(1088, 1920), (960, 1728), (896, 1600), (832, 1472), (768, 1344), (704, 1280), (640, 1152)]  # x64
+USUAL = (832, 1472)  # la habitual; las mayores solo caben en la cuota de una cuenta
 
 
 def real_seconds(px: float) -> float:
-    """Lo que tarda de verdad una toma (medido: 53 s con 249 M de píxeles y 66 s con 295 M). Si el Space reserva menos,
-    la corta a medias y se pierde la cuota del día."""
-    return 66 * (px / 295e6) ** 1.28
+    """Lo que tarda de verdad una toma (medido: 53 s con 249 M de píxeles y 66 s con 295 M; más allá, un 10 % de margen).
+    Si el Space reserva menos, la corta a medias y se pierde la cuota del día."""
+    return 66 * (px / 295e6) ** 1.28 * (1.1 if px > 296e6 else 1)
 
 
 class QuotaError(RuntimeError):
@@ -147,26 +148,30 @@ def make_still(name: str) -> Path:
     return out
 
 
-def video_options(left: float) -> list[tuple[str, str, int, int, int]]:
-    """(Space, función, ancho, alto, fotogramas) que caben en `left` segundos: de cada Space, la mayor resolución que da
-    al menos MIN_SECONDS y, dentro de ella, la mayor duración. De mejor a peor."""
+def video_options(left: float, big: bool = False) -> list[tuple[str, str, int, int, int]]:
+    """(Space, función, ancho, alto, fotogramas) que caben en `left` segundos, de mejor a peor, con lo mejor de cada Space.
+    Normal: la resolución habitual o, si no cabe, algo más corta o más pequeña. `big` (ya hay reserva, no hay prisa): de
+    la habitual para arriba y con los 10 s enteros; si no cabe, se deja para otro día."""
+    full = int(SECONDS * FPS) // 8 * 8 + 1  # LTX trabaja con 8k+1 fotogramas
+    if big:
+        shapes = [(w, h, full) for w, h in VIDEO_SIZES if (w, h) >= USUAL]
+    else:
+        shapes = [(w, h, n) for w, h in VIDEO_SIZES if (w, h) <= USUAL
+                  for n in range(full, int(MIN_SECONDS * FPS), -8)]
     options = []
     for space, api, reserve in VIDEO_SPACES:
-        for w, h in VIDEO_SIZES:
-            fits = (n for n in range(int(SECONDS * FPS) // 8 * 8 + 1, int(MIN_SECONDS * FPS), -8)  # LTX: 8k+1
-                    if 2 * reserve(w * h * n) <= left and reserve(w * h * n) >= real_seconds(w * h * n))
-            frames = next(fits, None)
-            if frames:
-                options.append((space, api, w, h, frames))
-                break
+        fits = (s for s in shapes if real_seconds(s[0] * s[1] * s[2]) <= reserve(s[0] * s[1] * s[2]) <= left / 2)
+        shape = next(fits, None)
+        if shape:
+            options.append((space, api, *shape))
     return sorted(options, key=lambda o: (-o[2] * o[3], -o[4]))
 
 
-def make_take(name: str, still: Path, left: float) -> Path:
+def make_take(name: str, still: Path, left: float, big: bool = False) -> Path:
     from gradio_client import handle_file
     tried, down = set(), set()
     while True:
-        option = next((o for o in video_options(left) if o not in tried and o[0] not in down), None)
+        option = next((o for o in video_options(left, big) if o not in tried and o[0] not in down), None)
         if option is None:
             raise QuotaError(f"no hay forma de generar {name}: quedan unos {left:.0f}s left")
         tried.add(option)
@@ -261,8 +266,9 @@ def main() -> int:
     if not args.names and lib.made_since(22) >= PER_DAY:
         print(f"Hoy ya se generaron {PER_DAY} tomas: sigo mañana.")
         return 0
+    big = bool(TOKEN) and (bool(args.names) or args.ahead - len(todo) >= RESERVE)
     try:
-        for name in todo if args.names else todo[:1]:  # una por ejecución: lo que da la cuota de un día
+        for name in todo if args.names else todo[:1]:  # una por ejecución
             left = QUOTA
             if name in stills and not args.stills:
                 still = lib.fetch(f"{name}.jpg")
@@ -270,7 +276,7 @@ def main() -> int:
                 still = make_still(name)
                 left -= 15
             if not args.stills:
-                out = make_take(name, still, left)
+                out = make_take(name, still, left, big)
                 print(f"  -> {out.relative_to(ROOT)}: {probe(out)}", flush=True)
     except QuotaError as e:
         print(f"Cuota gratuita agotada por ahora ({e}). Sigue en la próxima ejecución.")
