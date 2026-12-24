@@ -1,10 +1,14 @@
 name: Borrador diario (Telegram)
 
+# Manda cada día a las 22:00 (BOT_TZ) un borrador a Telegram. No publica nada en Instagram.
+#
+# GitHub arranca los cron cuando puede, a veces con muchas horas de retraso. Para llegar puntual, la hora a la que
+# arranca da igual: el primer trabajo calcula cuánto falta para las 22:00 y el segundo espera con un temporizador de
+# GitHub (los entornos espera-1h…espera-23h: Settings > Environments), que no ocupa ninguna máquina. Al terminar, cada
+# envío deja armado el del día siguiente; el cron solo sirve de red de seguridad por si esa cadena se corta.
 on:
   schedule:
-    # Cada hora de 00 a 06 UTC; el paso "gate" deja pasar solo a partir de las 22:00 hora local (BOT_TZ).
-    # El bot manda como mucho 1 borrador al día (ver INTERVAL_DAYS en bot.py). No publica nada en Instagram.
-    - cron: "0 0-6 * * *"
+    - cron: "23 * * * *"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -12,91 +16,150 @@ on:
         type: boolean
         default: true
       force:
-        description: "Enviar aunque ya se haya mandado el borrador de hoy"
+        description: "Enviar ahora mismo, aunque no sea la hora o ya se haya mandado el de hoy"
         type: boolean
         default: false
-      fecha:
-        description: "Fecha AAAA-MM-DD que decide la frase (opcional; vacío = hoy)"
+      toma:
+        description: "Toma de fondo concreta, p. ej. caballero-fogata-1 (opcional)"
         type: string
         default: ""
+      programado:
+        description: "Uso interno: dejar armado el envío de las 22:00"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
+  actions: write
 
-concurrency:
-  group: instagram-bot
-  cancel-in-progress: false
+env:
+  # Zona horaria: se puede cambiar en Settings > Secrets and variables > Actions > Variables (BOT_TZ)
+  BOT_TZ: ${{ vars.BOT_TZ || 'America/Santiago' }}
 
 jobs:
-  post:
+  turno:
+    name: Calcular cuánto falta
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    env:
-      # Zona horaria: se puede cambiar en Settings > Secrets and variables > Actions > Variables (BOT_TZ)
-      BOT_TZ: ${{ vars.BOT_TZ || 'America/Santiago' }}
+    timeout-minutes: 5
+    outputs:
+      go: ${{ steps.turno.outputs.go }}
+      horas: ${{ steps.turno.outputs.horas }}
     steps:
-      - name: Comprobar hora local (>= 22:00)
-        id: gate
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          sparse-checkout: |
+            /src/schedule.py
+            /src/state.py
+            /published.json
+          sparse-checkout-cone-mode: false
+      - id: turno
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' && !inputs.programado }}
         run: |
-          h=$(TZ="$BOT_TZ" date +%H)
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$h" -ge 22 ]; then
-            echo "go=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Son las $h h en $BOT_TZ: todavía no es hora."
+          if [ "$MANUAL" = "true" ]; then
+            printf 'go=true\nhoras=0\n' >> "$GITHUB_OUTPUT"
+          elif [ "$(gh run list -R "$GITHUB_REPOSITORY" --workflow daily.yml --status waiting --json databaseId --jq length)" != "0" ]; then
+            echo "Ya hay un envío armado con su temporizador: no hago nada."
             echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            python3 -m src.schedule | tee -a "$GITHUB_OUTPUT"
+            echo "go=true" >> "$GITHUB_OUTPUT"
           fi
 
+  espera:
+    name: Temporizador hasta las 22:00
+    needs: turno
+    if: needs.turno.outputs.go == 'true' && needs.turno.outputs.horas != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: espera-${{ needs.turno.outputs.horas }}h
+    steps:
+      - run: echo "Ya casi es la hora."
+
+  borrador:
+    name: Montar y mandar el borrador
+    needs: [turno, espera]
+    if: ${{ !cancelled() && needs.turno.outputs.go == 'true' && needs.espera.result != 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 110 # incluye la última hora de espera, ya con el video montado
+    concurrency:
+      group: instagram-bot
+      cancel-in-progress: false
+    steps:
       - uses: actions/checkout@v4
-        if: steps.gate.outputs.go == 'true'
+        with:
+          ref: ${{ github.ref_name }} # lo último, no lo que había cuando se armó el temporizador
+          sparse-checkout: |
+            /*
+            !/assets/clips/
+          sparse-checkout-cone-mode: false
 
       - uses: actions/setup-python@v5
-        if: steps.gate.outputs.go == 'true'
         with:
           python-version: "3.12"
           cache: pip
 
-      - name: Instalar dependencias y fuentes
-        if: steps.gate.outputs.go == 'true'
-        run: |
-          pip install -r requirements.txt
-          sudo apt-get update -qq || true
-          sudo apt-get install -y -qq fonts-ebgaramond fonts-linuxlibertine fonts-liberation fonts-dejavu-core || true
-
-      - name: Identidad de git
-        if: steps.gate.outputs.go == 'true'
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - name: Instalar dependencias
+        run: pip install -q -r requirements.txt
 
       - name: Ejecutar bot
-        if: steps.gate.outputs.go == 'true'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          FECHA: ${{ inputs.fecha }}
+          GITHUB_TOKEN: ${{ github.token }}
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' && !inputs.programado }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          FORCE: ${{ inputs.force }}
+          TOMA: ${{ inputs.toma }}
         run: |
-          args=""
-          if [ -n "$FECHA" ]; then args="$args --date $FECHA"; fi
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            if [ "${{ inputs.dry_run }}" = "true" ]; then args="$args --dry-run"; fi
-            if [ "${{ inputs.force }}" = "true" ]; then args="$args --force"; fi
+          args=()
+          if [ "$MANUAL" = "true" ]; then
+            if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
+            if [ "$FORCE" = "true" ]; then args+=(--force); fi
+            if [ -n "$TOMA" ]; then args+=(--toma "$TOMA"); fi
           fi
-          python bot.py $args
+          python bot.py "${args[@]}"
 
-      - name: Guardar registro de frases usadas
-        if: steps.gate.outputs.go == 'true' && (github.event_name != 'workflow_dispatch' || !inputs.dry_run)
+      - name: Guardar registro de lo enviado
+        id: registro
         run: |
-          git add -A published.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add published.json
           if ! git diff --cached --quiet; then
             git commit -m "Registro: borrador enviado"
             git pull --rebase origin "$GITHUB_REF_NAME"
             git push origin "HEAD:$GITHUB_REF_NAME"
+            echo "enviado=true" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Armar el de mañana y preparar las próximas tomas
+        if: steps.registro.outputs.enviado == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # si había otro armado (p. ej. tras un envío manual), era para el borrador que acaba de salir: se sustituye
+          waiting() { gh run list --workflow daily.yml --status waiting --json databaseId --jq '.[].databaseId'; }
+          waiting | xargs -r -n1 gh run cancel || true
+          for _ in $(seq 12); do [ -z "$(waiting)" ] && break; sleep 5; done
+          gh workflow run daily.yml --ref "$GITHUB_REF_NAME" -f programado=true -f dry_run=false
+          gh workflow run clips.yml --ref "$GITHUB_REF_NAME" || echo "::warning::No se pudo lanzar la generación de tomas."
+
       - name: Subir video de prueba
-        if: steps.gate.outputs.go == 'true' && github.event_name == 'workflow_dispatch' && inputs.dry_run
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
         uses: actions/upload-artifact@v4
         with:
           name: video-prueba
           path: output/*.mp4
 
+      - name: Avisar si algo falló
+        if: failure() && !inputs.dry_run
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          curl -s -o /dev/null "https://api.telegram.org/bot$TOKEN/sendMessage" --data-urlencode "chat_id=$CHAT" \
+            --data-urlencode "text=⚠️ Hoy no pude preparar el borrador; lo reintentaré solo. Detalles: $URL"

@@ -43,11 +43,11 @@ def load_quotes(path: Path) -> list[Quote]:
     return quotes
 
 
-def pick_quote(quotes: list[Quote], published_ids: set[str], seed: int) -> Quote:
-    pending = [q for q in quotes if q.id not in published_ids]
+def pick_quote(quotes: list[Quote], used: list[str], seed: int) -> Quote:
+    """Una frase al azar (fija por semilla) entre las que aún no han salido. Si ya salieron todas, empieza otra
+    vuelta sin repetir las 60 más recientes."""
+    done, recent = set(used), set(used[-60:])
+    pending = [q for q in quotes if q.id not in done] or [q for q in quotes if q.id not in recent] or quotes
     if not pending:
-        raise RuntimeError(
-            "No quedan frases sin publicar. Añade más filas a frases.csv "
-            "(o vacía published.json para empezar otra vuelta)."
-        )
+        raise RuntimeError("frases.csv no tiene ninguna frase.")
     return random.Random(seed).choice(pending)

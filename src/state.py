@@ -13,8 +13,9 @@ def load_state(path: Path) -> dict:
         return json.load(f)
 
 
-def published_ids(state: dict) -> set[str]:
-    return {p["id"] for p in state["published"]}
+def entries(state: dict) -> list[dict]:
+    """Borradores ya enviados, del más antiguo al más reciente."""
+    return state["published"]
 
 
 def last_published_date(state: dict) -> date | None:
@@ -23,10 +24,11 @@ def last_published_date(state: dict) -> date | None:
     return date.fromisoformat(state["published"][-1]["date"])
 
 
-def record(path: Path, state: dict, quote_id: str, autor: str, day: date, media_id: str) -> None:
-    state["published"].append(
-        {"id": quote_id, "date": day.isoformat(), "autor": autor, "media_id": media_id}
-    )
+def record(path: Path, state: dict, quote_id: str, autor: str, day: date, media_id: str, toma: str = "") -> None:
+    entry = {"id": quote_id, "date": day.isoformat(), "autor": autor, "media_id": media_id}
+    if toma:
+        entry["toma"] = toma
+    state["published"].append(entry)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(state, f, ensure_ascii=False, indent=2)
         f.write("\n")

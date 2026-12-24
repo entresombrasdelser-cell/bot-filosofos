@@ -1,359 +1,259 @@
-"""Genera la biblioteca de clips de fondo (assets/clips/*.mp4): el caballero de armadura negra con su
-gato acorazado y el mago de túnica negra con su gato negro, en escenas medievales nocturnas.
+"""Genera las tomas de los videos: planos únicos y continuos de 10 s del caballero y/o el mago con sus gatos.
 
-Cada escena es una toma continua de ~15 s en tres trozos de 5 s:
-    <personaje>-<escena>-<n>.mp4     el inicio
-    <personaje>-<escena>-<n>b.mp4    continuación animada desde un fotograma del final del anterior
-    <personaje>-<escena>-<n>c.mp4    ídem desde el final de la b
-    personaje: caballero, mago o ambos
-    escena:    combate, demonios, asedio, fogata, heridos, camino, vigilia (ver ESCENAS en src/video.py)
+Dos pasos, gratis, en Spaces públicos de Hugging Face (ZeroGPU):
+    1. FLUX.3 klein  -> fotograma inicial de 1088x1920 a partir del texto de la escena (src/scenes.py)
+    2. LTX-2.5       -> lo anima entero de una vez, a 24 fps: sin cortes, sin trozos unidos y sin interpolar
 
-Todo gratis y sin clave: dos Spaces públicos de Hugging Face (ZeroGPU).
-    1. FLUX.1-schnell  -> fotograma 864x1536 a partir del texto de la escena
-    2. Wan 2.2 (I2V)    -> lo anima 5 s (480x832, 16 fps); las continuaciones parten del fotograma del trozo
-                           anterior que está OVERLAP fotogramas antes de su final (src/video.py los funde ahí)
-    3. ffmpeg           -> interpolación de movimiento a 30 fps, recorte exacto a 5 s
+Cada toma nueva se revisa sola (duración, cortes, imagen congelada, cámara que se acerca, personajes que tapan la frase)
+y se deja en output/nuevas/ con su fotograma; el workflow `clips.yml` las sube a la biblioteca (publicación `tomas`).
+
+Sin nombres, genera justo lo que falta para los próximos borradores (ver src/plan.py); si ya está todo, no gasta nada.
+Hugging Face regala unos 3 usos y 180 s de GPU al día sin cuenta: da para una toma diaria de 832x1472. Con una cuenta
+gratuita (secreto HF_TOKEN) son 300 s: una toma diaria en Full HD nativo.
 
 Uso:
     pip install gradio_client
-    python tools/make_clips.py                       # genera lo que falte, por orden (ver pending())
-    python tools/make_clips.py mago-fogata-1         # rehace esa escena desde el inicio (borra sus continuaciones)
-    python tools/make_clips.py mago-fogata-1c        # rehace solo esa continuación
-    python tools/make_clips.py --stills --limit 4    # solo fotogramas (output/stills/), para revisarlos
-    python tools/make_clips.py --wait                # si se agota la cuota, espera y sigue
-    python tools/make_clips.py --list                # lista todas las escenas y sus trozos
-
-La cuota gratuita de ZeroGPU da para ~1-2 trozos por vez; el workflow `clips.yml` completa la biblioteca
-desde GitHub. Si cambias el texto de una escena, el fotograma se regenera solo (su nombre lleva un hash
-del texto); para rehacer el clip, bórralo de assets/clips/.
+    python tools/make_clips.py                          # la siguiente toma que falte
+    python tools/make_clips.py --plan                   # solo muestra qué falta
+    python tools/make_clips.py --stills mago-fogata-1   # solo el fotograma, para revisarlo
+    python tools/make_clips.py mago-fogata-1            # esa toma (si ya hay fotograma, parte de él)
 """
 from __future__ import annotations
 
 import argparse
 import os
+import re
 import subprocess
 import sys
-import tempfile
 import time
-import zlib
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-from src.video import (CLIP_SECONDS, CLIPS_DIR, CONTINUATIONS, ESCENAS, OVERLAP, PERSONAJES,  # noqa: E402
-                       clip_frames, ffmpeg_exe)
+from src import plan, state as st  # noqa: E402
+from src.library import Library  # noqa: E402
+from src.media import check_take, ffmpeg_exe, probe, subject_tops  # noqa: E402
+from src.quotes import load_quotes  # noqa: E402
+from src.scenes import motion_prompt, parse, seed, still_prompt  # noqa: E402
 
-STILLS_DIR = ROOT / "output" / "stills"
-FLUX_SPACE = "black-forest-labs/FLUX.1-schnell"
-WAN_SPACE = "zerogpu-aoti/wan2-2-fp8da-aoti-faster"
+OUT_DIR = ROOT / "output" / "nuevas"
+TOKEN = os.environ.get("HF_TOKEN", "").strip() or None
+QUOTA = 300 if TOKEN else 180  # segundos de GPU al día: con cuenta gratuita / sin cuenta
+AHEAD = 7  # borradores que se preparan por adelantado
+FPS, SECONDS, MIN_SECONDS = 24, 10.0, 8.0
+MIN_TOP = 0.24  # si los personajes del fotograma empiezan más arriba, se intenta otro: la frase necesita sitio
 
-STYLE = ("cinematic film still, photorealistic, dark medieval fantasy, at night, anamorphic 35mm, "
-         "shallow depth of field, volumetric light, muted colors, film grain, vertical composition, "
-         "the characters in the lower half of the frame, dark night sky or darkness in the upper half")
-K = "a knight in black plate armor and a long black cape holding a longsword"
-KC = ("his warrior black cat clad in a miniature suit of black plate armor with a tiny knight helmet and "
-      "a small black cloak")
-W = ("a wizard in a long black hooded robe with a long grey beard holding a gnarled wooden staff "
-     "topped with a glowing crystal")
-WC = "his black cat with glowing golden eyes"
-CATS = ("only two black cats: a warrior cat in miniature black plate armor and a tiny helmet, and a black cat "
-        "with glowing golden eyes")
-# se añade a todos los movimientos: los gatos son aliados (en batalla, el enemigo siempre delante del
-# héroe y el gato a su lado; si el gato queda delante, Wan hace que la espada lo golpee) y movimiento
-# pausado, que Wan resuelve sin manchas ni deformaciones
-MOTION = ("the cat is his loyal companion and stays close to him, slow cinematic movement, smooth natural motion, "
-          "steady camera, realistic, highly detailed")
+# Fotogramas: Space, función y parámetros propios (todos con licencia que permite este uso)
+STILL_SIZE = (1088, 1920)
+STILL_COST = 68  # segundos de GPU que hay que tener libres para pedir uno (gasta unos 14)
+STILL_SPACES = [
+    ("black-forest-labs/flux-3-image-klein", "/generate",
+     {"mode_choice": "Distilled (16 steps)", "num_inference_steps": 16}),
+    ("black-forest-labs/FLUX.2-klein-4B", "/infer",  # este llega como mucho a 1024 px por lado
+     {"mode_choice": "Distilled (4 steps)", "num_inference_steps": 4, "width": 576, "height": 1024}),
+    ("mrfakename/Z-Image-Turbo", "/generate_image", {"num_inference_steps": 9}),
+]
 
-# escena -> personaje -> (acción para FLUX, movimiento para Wan), y "lugares": un clip por lugar
-# ("ambos" usa solo los dos primeros lugares: aparecen juntos con menos frecuencia)
-CATALOGO = {
-    "combate": {
-        # de espaldas, frente al ejército enemigo: cualquier golpe va hacia delante, lejos del gato
-        "caballero": (f"seen from behind, {K} and {KC} standing side by side, only one cat, both facing a horde "
-                      "of enemy soldiers charging toward them, the knight raising his sword ready for battle",
-                      "the knight and his armored cat charge forward side by side into the enemy soldiers, the "
-                      "knight strikes the enemies ahead of him, rain and embers drift"),
-        "mago": (f"{W}, blasting the enemy soldiers in front of him with lightning from his staff, {WC} standing "
-                 "loyally at his side and hissing at the enemies",
-                 "lightning arcs from the staff toward the enemy soldiers in the distance, his cat stays at his "
-                 "side, embers drift"),
-        "ambos": (f"seen from behind, {K} and {W} standing side by side with {CATS} at their feet, all facing a "
-                  "horde of enemy soldiers charging toward them, the knight raising his sword and the wizard his "
-                  "glowing staff",
-                  "the knight and the wizard advance side by side against the enemy soldiers ahead, the knight "
-                  "strikes the enemies in front of him and the wizard hurls fire at them, their cats walk beside "
-                  "them, embers drift"),
-        "lugares": ["on a muddy battlefield lit by burning fires", "on an old stone bridge in the rain",
-                    "in the burning streets of a medieval village"],
-    },
-    "demonios": {
-        "caballero": (f"seen from behind, {K} and {KC} standing side by side, only one cat, both facing a huge "
-                      "horned demon of fire in front of them, the knight raising his sword toward the demon",
-                      "the knight raises his sword and strikes at the roaring demon in front of him, his armored "
-                      "cat stands beside him facing the demon, fire and embers swirl"),
-        "mago": (f"{W}, holding back a huge horned demon of shadow and fire with a shield of blue light "
-                 f"from his staff, {WC} at his feet",
-                 "blue magic light pulses against the demon's fire in front of him, the demon roars, embers swirl"),
-        "ambos": (f"{K} and {W} facing a giant horned demon of fire, the knight raising his sword and the "
-                  f"wizard his glowing staff, {CATS} at their feet",
-                  "fire and blue magic clash with the demon in front of them, the demon roars, embers swirl"),
-        "lugares": ["in the ruins of a burning cathedral", "at the mouth of a hellish cave glowing red",
-                    "in a dead forest under a blood red moon"],
-    },
-    "asedio": {
-        "caballero": (f"{K}, leading soldiers with siege ladders in an assault on the gates of a dark castle, "
-                      f"{KC} at his side",
-                      "the soldiers charge toward the distant castle, flaming arrows fly over them, fire and smoke "
-                      "rise in the distance, his cat walks beside him, slow epic camera push"),
-        "mago": (f"{W}, hurling a huge fireball from his staff at the walls of a dark castle under siege, "
-                 f"{WC} beside him",
-                 "the fireball flies far away and explodes against the distant castle walls, fire and smoke rise "
-                 "in the distance, his cat stays at his side"),
-        "ambos": (f"{K} and {W} leading an army to conquer a dark castle, siege towers and burning arrows, "
-                  f"{CATS} with them",
-                  "the army advances on the distant castle, flaming arrows fly over them, fire and smoke rise, "
-                  "slow epic camera push"),
-        "lugares": ["under a stormy night sky", "under a night sky full of burning arrows",
-                    "in the snow at night"],
-    },
-    "fogata": {
-        "caballero": (f"{K}, resting by a campfire with his helmet on the ground beside him, a tired scarred "
-                      f"face, {KC} curled up by the fire",
-                      "the fire crackles and flickers, embers rise into the night, slow push in"),
-        "mago": (f"{W}, sitting by a campfire smoking a long pipe, {WC} curled up beside the fire",
-                 "the fire crackles and flickers, pipe smoke and embers rise into the night, slow push in"),
-        "ambos": (f"{K} and {W} sitting together around a campfire, {CATS}, curled up by the fire",
-                  "the fire crackles and flickers, embers rise into the night, slow push in"),
-        "lugares": ["in a dark forest", "under a sky full of stars in the mountains", "among old stone ruins"],
-    },
-    "heridos": {
-        "caballero": (f"{K}, badly wounded and exhausted after the battle, kneeling on one knee and leaning on "
-                      f"his sword, his black armor cracked and covered in blood, blood dripping, {KC} with a "
-                      "torn cloak sitting beside him",
-                      "heavy breathing, smoke drifts, embers float, the cape moves in the wind, slow push in"),
-        "mago": (f"{W}, badly wounded and exhausted after the battle, leaning on his staff, his black robe torn "
-                 f"and covered in blood, a bleeding cut on his face, {WC} limping beside him",
-                 "heavy breathing, smoke drifts, embers float, the robe moves in the wind, slow push in"),
-        "ambos": (f"{K}, badly wounded and bleeding, sitting on the ground, and {W} kneeling beside him healing "
-                  f"his wounds with a soft glowing light from his hand, {CATS} beside them",
-                  "the healing light glows softly, smoke drifts, embers float, slow push in"),
-        "lugares": ["on a smoking battlefield after the battle under a cold moon, fallen banners and broken "
-                    "spears", "in the rain on a battlefield strewn with fallen shields", "among burning ruins"],
-    },
-    "camino": {
-        "caballero": (f"{K}, walking slowly, {KC} walking beside him",
-                      "they walk slowly toward the camera, mist drifts, the cape moves in the wind"),
-        "mago": (f"{W}, walking slowly with his staff lighting the way, {WC} walking beside him",
-                 "they walk slowly toward the camera, the crystal glows, mist drifts, the robe moves in the wind"),
-        "ambos": (f"{K} and {W} walking side by side, {CATS} walking with them",
-                  "they walk slowly toward the camera, mist drifts, capes and robes move in the wind"),
-        "lugares": ["through a misty forest under the full moon", "along a snowy mountain path",
-                    "through the ruins of an abandoned city"],
-    },
-    "vigilia": {
-        "caballero": (f"{K}, kneeling in prayer with his sword planted in the ground before him, {KC} sitting "
-                      "still beside him",
-                      "candle flames flicker, dust floats in the light, very slow push in"),
-        "mago": (f"{W}, performing a ritual with glowing runes floating in the air around him, {WC} watching",
-                 "the glowing runes slowly swirl and pulse, light flickers, very slow push in"),
-        "ambos": (f"{W} performing a ritual of glowing runes while {K} kneels beside him with his sword, "
-                  f"{CATS} watching",
-                  "the glowing runes slowly swirl and pulse, light flickers, very slow push in"),
-        "lugares": ["inside a ruined chapel lit by candles", "in a circle of ancient standing stones under the stars",
-                    "on a mountain top under a huge full moon"],
-    },
-}
+# LTX-2.5: Space, función y segundos que reserva según los píxeles totales (ancho x alto x fotogramas); cuentan doble
+VIDEO_SPACES = [
+    ("Karaikalv/ltx-2-5-demo", "/generate_video", lambda px: int(max(30, 18 + px / 6e6))),
+    ("munavirkk/ltx-2-5-video-studio", "/generate_i2v", lambda px: int(max(30, 16 + px / 5e6))),
+    ("AlexCdDg/ltx-2-5-opti", "/generate_video", lambda px: int(max(16, 12 + px / 4e6))),
+    ("ukrulesok/LTX-2.5-Distilled", "/generate_video", lambda px: int(max(16, 12 + px / 4e6))),
+]
+VIDEO_SIZES = [(832, 1472), (768, 1344), (704, 1280), (640, 1152)]  # múltiplos de 64
+if TOKEN:
+    VIDEO_SIZES = [(1088, 1920), (960, 1728), (896, 1600), *VIDEO_SIZES]
 
 
-def _catalog() -> dict[str, tuple[str, str, tuple[int, int, int]]]:
-    """nombre -> (texto FLUX, movimiento Wan, clave de orden). Primero una variante de cada combinación."""
-    out = {}
-    for ei, esc in enumerate(ESCENAS):
-        spec = CATALOGO[esc]
-        for pi, pers in enumerate(PERSONAJES):
-            action, motion = spec[pers]
-            lugares = spec["lugares"][:2] if pers == "ambos" else spec["lugares"]
-            for n, lugar in enumerate(lugares, 1):
-                out[f"{pers}-{esc}-{n}"] = (f"{action}, {lugar}, {STYLE}", f"{motion}, {MOTION}", (n, pi, ei))
-    return dict(sorted(out.items(), key=lambda kv: kv[1][2]))
+def real_seconds(px: float) -> float:
+    """Lo que tarda de verdad una toma (medido: 53 s con 249 M de píxeles y 66 s con 295 M). Si el Space reserva menos,
+    la corta a medias y se pierde la cuota del día."""
+    return 66 * (px / 295e6) ** 1.28
 
 
-SCENES = _catalog()
-SEGMENTS = 1 + len(CONTINUATIONS)  # trozos por toma
-WAIT_QUOTA = False  # --wait: en vez de salir, espera a que se recargue la cuota
+class QuotaError(RuntimeError):
+    """No queda cuota gratuita de GPU para lo que se ha pedido. `left`: segundos que quedan, según Hugging Face."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        m = re.search(r"(-?\d+)s left", message)
+        self.left = max(0, int(m[1])) if m else 0
 
 
-def seg_name(name: str, k: int) -> str:
-    """Trozo k de la toma: 0 -> "mago-fogata-1", 1 -> "mago-fogata-1b", 2 -> "mago-fogata-1c"."""
-    return name + ("", *CONTINUATIONS)[k]
-
-
-def seg_path(name: str, k: int) -> Path:
-    return CLIPS_DIR / f"{seg_name(name, k)}.mp4"
-
-
-def n_segments(name: str) -> int:
-    """Trozos seguidos que ya tiene la toma."""
-    k = 0
-    while k < SEGMENTS and seg_path(name, k).exists():
-        k += 1
-    return k
-
-
-def pending() -> list[tuple[str, int]]:
-    """El siguiente trozo que falta de cada toma, por orden: primero se completan las tomas del lugar 1 de
-    todas las escenas (inicios, luego las continuaciones b, luego las c), después las del lugar 2, etc."""
-    jobs = []
-    for name, (_, _, (n, pi, ei)) in SCENES.items():
-        k = n_segments(name)
-        if k < SEGMENTS:
-            jobs.append(((n, k, pi, ei), name, k))
-    return [(name, k) for _, name, k in sorted(jobs)]
-
-
-def _retry(fn, what: str, tries: int = 4):
-    k = 0
-    while True:
-        try:
-            return fn()
-        except Exception as e:  # el Space puede estar en cola, dormido o sin cuota
-            msg = str(e).splitlines()[0][:200] if str(e) else type(e).__name__
-            if "quota" in msg.lower():
-                if not WAIT_QUOTA:
-                    raise SystemExit(f"Cuota gratuita de ZeroGPU agotada ({what}). Vuelve a ejecutar más tarde.")
-                print(f"  {what}: cuota agotada — espero 10 min", flush=True)
-                time.sleep(600)
-                continue
-            k += 1
-            if k == tries:
-                raise
-            print(f"  {what}: {msg} — reintento en {20 * k} s", flush=True)
-            time.sleep(20 * k)
+def _call(space: str, api: str, values: dict, timeout: float) -> Path:
+    """Llama a un Space pasando solo los parámetros que conoce (cada copia les pone un nombre algo distinto)."""
+    from gradio_client import Client
+    client = Client(space, token=TOKEN, verbose=False)
+    info = client.view_api(return_format="dict", print_info=False)["named_endpoints"][api]
+    names = [p["parameter_name"] for p in info["parameters"]]
+    try:
+        result = client.submit(api_name=api, **{n: values[n] for n in names if n in values}).result(timeout=timeout)
+    except Exception as e:
+        if re.search(r"quota|runs limit", str(e), re.I):
+            raise QuotaError(str(e).splitlines()[0][:160]) from None
+        raise
+    out = result[0] if isinstance(result, (list, tuple)) else result
+    if isinstance(out, dict):
+        out = out.get("video") or out.get("path")
+    return Path(out)
 
 
 def _seed(name: str) -> int:
-    return zlib.crc32(name.encode()) % 2_000_000_000
+    """Cambia cada hora: si una toma sale mal, el siguiente intento es distinto."""
+    return seed(f"{name}-{datetime.now(timezone.utc):%Y%m%d%H}")
+
+
+def _fail(what: str, error: Exception) -> None:
+    print(f"  {what}: {type(error).__name__} {(str(error).splitlines() or [''])[0][:200]}", flush=True)
 
 
 def make_still(name: str) -> Path:
-    from gradio_client import Client
-    prompt = SCENES[name][0]
-    out = STILLS_DIR / f"{name}-{zlib.crc32(prompt.encode()):08x}.jpg"  # cambia si cambia el texto
-    if out.exists():
-        return out
-
-    def run():
-        client = Client(FLUX_SPACE, token=os.environ.get("HF_TOKEN") or None, verbose=False)
-        img, _ = client.predict(prompt=prompt, seed=_seed(name), randomize_seed=False, width=864, height=1536,
-                                num_inference_steps=4, api_name="/infer")
-        return img["path"] if isinstance(img, dict) else img
-    path = _retry(run, f"FLUX {name}")
-    STILLS_DIR.mkdir(parents=True, exist_ok=True)
+    """Fotograma inicial. Si los personajes salen demasiado altos, prueba una vez más y se queda con el mejor."""
     from PIL import Image
-    Image.open(path).convert("RGB").save(out, quality=93)
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    out, best, quota = OUT_DIR / f"{name}.jpg", -1.0, None
+    w, h = STILL_SIZE
+    for attempt in range(2):
+        values = {"prompt": still_prompt(name), "input_images": [], "seed": _seed(name) + attempt, "width": w,
+                  "height": h, "randomize_seed": False, "guidance_scale": 1.0, "prompt_upsampling": False}
+        for space, api, own in STILL_SPACES:
+            try:
+                image = Image.open(_call(space, api, values | own, 300)).convert("RGB")
+            except QuotaError as e:
+                quota = e
+                _fail(f"fotograma {name}: {space}", e)
+                continue
+            except Exception as e:  # Space dormido, saturado o roto: pasa al siguiente
+                _fail(f"fotograma {name}: {space}", e)
+                continue
+            draft = OUT_DIR / f"_{name}.jpg"
+            image.save(draft, quality=95, subsampling=0)
+            top = min(subject_tops(draft))
+            print(f"  fotograma {name}: {space} {image.width}x{image.height}, personajes desde el {top:.0%}", flush=True)
+            if top > best:
+                best = top
+                draft.replace(out)
+            draft.unlink(missing_ok=True)
+            break
+        if best >= MIN_TOP or (best >= 0 and quota):
+            break
+    if best < 0:
+        raise quota or RuntimeError(f"ningún proveedor pudo generar el fotograma de {name}")
     return out
 
 
-def _animate(image: Path, name: str, k: int) -> Path:
-    """Anima `image` 5 s con Wan (el movimiento de la escena) y lo guarda como el trozo k de la toma."""
-    from gradio_client import Client, handle_file
-    out = seg_path(name, k)
+def video_options(left: float) -> list[tuple[str, str, int, int, int]]:
+    """(Space, función, ancho, alto, fotogramas) que caben en `left` segundos: de cada Space, la mayor resolución que da
+    al menos MIN_SECONDS y, dentro de ella, la mayor duración. De mejor a peor."""
+    options = []
+    for space, api, reserve in VIDEO_SPACES:
+        for w, h in VIDEO_SIZES:
+            fits = (n for n in range(int(SECONDS * FPS) // 8 * 8 + 1, int(MIN_SECONDS * FPS), -8)  # LTX: 8k+1
+                    if 2 * reserve(w * h * n) <= left and reserve(w * h * n) >= real_seconds(w * h * n))
+            frames = next(fits, None)
+            if frames:
+                options.append((space, api, w, h, frames))
+                break
+    return sorted(options, key=lambda o: (-o[2] * o[3], -o[4]))
 
-    def run():
-        client = Client(WAN_SPACE, token=os.environ.get("HF_TOKEN") or None, verbose=False)
-        vid, _ = client.predict(input_image=handle_file(str(image)), prompt=SCENES[name][1], steps=6,
-                                duration_seconds=CLIP_SECONDS, seed=_seed(name) + k, randomize_seed=False,
-                                api_name="/generate_video")
-        return vid["video"] if isinstance(vid, dict) else vid
-    raw = _retry(run, f"Wan {out.stem}")
-    CLIPS_DIR.mkdir(parents=True, exist_ok=True)
-    part = out.with_name(out.name + ".part")  # si se corta a medias, no queda un .mp4 roto
-    subprocess.run([ffmpeg_exe(), "-y", "-loglevel", "error", "-i", raw, "-t", str(CLIP_SECONDS), "-an",
-                    "-vf", "minterpolate=fps=30:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1",
-                    "-c:v", "libx264", "-preset", "slow", "-crf", "17", "-pix_fmt", "yuv420p",
-                    "-movflags", "+faststart", "-f", "mp4", str(part)], check=True)
-    part.replace(out)
+
+def make_take(name: str, still: Path, left: float) -> Path:
+    from gradio_client import handle_file
+    tried, down = set(), set()
+    while True:
+        option = next((o for o in video_options(left) if o not in tried and o[0] not in down), None)
+        if option is None:
+            raise QuotaError(f"no hay forma de generar {name}: quedan unos {left:.0f}s left")
+        tried.add(option)
+        space, api, w, h, frames = option
+        secs, what, t = (frames - 1) / FPS, f"toma {name}: {space} {w}x{h}, {(frames - 1) / FPS:.1f} s", time.time()
+        try:
+            raw = _call(space, api, {
+                "prompt": motion_prompt(name), "image_path": handle_file(str(still)), "width": w, "height": h,
+                "duration_seconds": secs, "duration_s": secs, "auto_length": False, "auto_len": False,
+                "seed": _seed(name), "randomize_seed": False, "decoder": "conv", "do_enhance": False}, 480)
+        except QuotaError as e:  # rechazar no gasta nada; con lo que diga que queda, se elige un tamaño menor
+            left = min(left - 1, e.left)
+            _fail(what, e)
+            continue
+        except Exception as e:
+            down.add(space)
+            _fail(what, e)
+            continue
+        problem = check_take(raw, MIN_SECONDS, still_camera=parse(name)[1] != "camino")
+        print(f"  {what} (en {time.time() - t:.0f} s): {problem or 'correcta'}", flush=True)
+        left -= 2 * (time.time() - t)
+        if not problem:
+            OUT_DIR.mkdir(parents=True, exist_ok=True)
+            out = OUT_DIR / f"{name}.mp4"
+            subprocess.run([ffmpeg_exe(), "-y", "-loglevel", "error", "-i", str(raw), "-an", "-c:v", "copy",
+                            "-movflags", "+faststart", str(out)], check=True)
+            return out
+
+
+def missing(lib: Library, ahead: int = AHEAD) -> list[str]:
+    """Tomas que faltan para los próximos borradores, por orden de urgencia. Si ya hay un fotograma sin animar de esa
+    combinación de personaje y escena, se aprovecha."""
+    state = st.load_state(ROOT / "published.json")
+    used = set(plan.used_takes(state))
+    takes, stills = lib.takes(), lib.stills()
+    free, half = sorted(takes - used), sorted(stills - takes - used)
+    known = takes | stills | used
+    out = []
+    for item in plan.upcoming(load_quotes(ROOT / "frases.csv"), state, ahead):
+        combo = (item.personaje, item.quote.escena)
+        ready = next((n for n in free if parse(n)[:2] == combo), None)
+        if ready:
+            free.remove(ready)
+            continue
+        name = next((n for n in half if parse(n)[:2] == combo), None)
+        if name:
+            half.remove(name)
+        else:
+            n = 1 + max((parse(k)[2] for k in known if parse(k)[:2] == combo), default=0)
+            name = f"{combo[0]}-{combo[1]}-{n}"
+            known.add(name)
+        out.append(name)
     return out
-
-
-def make_clip(name: str, k: int = 0) -> Path:
-    """Trozo k de la toma: el inicio sale del fotograma de FLUX; cada continuación, del fotograma del trozo
-    anterior que está OVERLAP fotogramas antes de su final (ahí la funde src/video.py)."""
-    if k == 0:
-        return _animate(make_still(name), name, 0)
-    prev = seg_path(name, k - 1)
-    idx = clip_frames(prev) - OVERLAP
-    with tempfile.TemporaryDirectory() as tmp:
-        frame = Path(tmp) / "inicio.png"
-        subprocess.run([ffmpeg_exe(), "-y", "-loglevel", "error", "-i", str(prev), "-vf", f"select=eq(n\\,{idx})",
-                        "-frames:v", "1", str(frame)], check=True)
-        if not frame.exists():
-            raise RuntimeError(f"No se pudo extraer el fotograma {idx} de {prev.name}")
-        return _animate(frame, name, k)
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("names", nargs="*",
-                    help="escenas (mago-fogata-1) o continuaciones (mago-fogata-1c) a rehacer; por defecto, lo que falte")
-    ap.add_argument("--stills", action="store_true", help="solo genera los fotogramas en output/stills/")
-    ap.add_argument("--limit", type=int, help="como mucho N trozos (o fotogramas)")
-    ap.add_argument("--wait", action="store_true", help="si se agota la cuota, espera y sigue (sin límite)")
-    ap.add_argument("--missing", action="store_true", help="solo imprime cuántos trozos faltan")
-    ap.add_argument("--list", action="store_true", help="lista las escenas y cuántos trozos tienen")
+    ap.add_argument("names", nargs="*", help="tomas concretas (mago-fogata-1); por defecto, la siguiente que falte")
+    ap.add_argument("--stills", action="store_true", help="solo los fotogramas iniciales")
+    ap.add_argument("--plan", action="store_true", help="solo muestra qué tomas faltan para los próximos borradores")
+    ap.add_argument("--ahead", type=int, default=AHEAD, help="borradores que se preparan por adelantado")
     args = ap.parse_args()
-    global WAIT_QUOTA
-    WAIT_QUOTA = args.wait
-    if args.missing:
-        print(sum(SEGMENTS - n_segments(n) for n in SCENES))
-        return 0
-    if args.list:
-        for n in SCENES:
-            k = n_segments(n)
-            print("#" * k + "." * (SEGMENTS - k) + " " + n)
-        return 0
 
-    if args.stills:
-        unknown = [n for n in args.names if n not in SCENES]
-        if unknown:
-            print(f"Escenas desconocidas: {', '.join(unknown)} (ver --list)")
-            return 1
-        names = args.names or list(SCENES)
-        names = names[:args.limit] if args.limit else names
-        for i, name in enumerate(names):
-            print(f"[{i + 1}/{len(names)}] {name}: {make_still(name).name}", flush=True)
+    bad = [n for n in args.names if not parse(n)]
+    if bad:
+        print(f"Nombres no válidos: {', '.join(bad)} (ejemplo: caballero-combate-1)")
+        return 1
+    lib = Library()
+    takes, stills = lib.takes(), lib.stills()
+    print(f"Biblioteca: {len(takes)} tomas y {len(stills - takes)} fotogramas sin animar.")
+    todo = args.names or missing(lib, args.ahead)
+    if not todo:
+        print(f"Los próximos {args.ahead} borradores ya tienen su toma: nada que generar.")
         return 0
-
-    jobs = []  # (escena, trozo) pedidos a mano: se rehacen y se borran los trozos que venían detrás
-    for arg in args.names:
-        if arg in SCENES:
-            jobs.append((arg, 0))
-        elif arg[:-1] in SCENES and arg[-1] in CONTINUATIONS:
-            jobs.append((arg[:-1], CONTINUATIONS.index(arg[-1]) + 1))
-        else:
-            print(f"Escena desconocida: {arg} (ver --list)")
-            return 1
-    done = 0
-    while not args.limit or done < args.limit:
-        if args.names:
-            if not jobs:
-                break
-            name, k = jobs.pop(0)
-            if k > n_segments(name):
-                print(f"{seg_name(name, k)}: falta el trozo anterior ({seg_name(name, k - 1)})")
-                return 1
-        else:
-            todo = pending()
-            if not todo:
-                print("Biblioteca completa.")
-                break
-            name, k = todo[0]
-        t = time.time()
-        print(f"[{done + 1}] {seg_name(name, k)}: generando…", flush=True)
-        print(f"  -> {make_clip(name, k).relative_to(ROOT)} ({time.time() - t:.0f} s)", flush=True)
-        for j in range(k + 1, SEGMENTS):  # rehecho a mano: los trozos que venían detrás ya no encajan
-            seg_path(name, j).unlink(missing_ok=True)
-        done += 1
+    print("Faltan: " + ", ".join(n + (" (con fotograma)" if n in stills else "") for n in todo), flush=True)
+    if args.plan:
+        return 0
+    try:
+        for name in todo if args.names else todo[:1]:  # una por ejecución: lo que da la cuota de un día
+            left = QUOTA
+            if name in stills and not args.stills:
+                still = lib.fetch(f"{name}.jpg")
+            else:
+                still = make_still(name)
+                left -= 15
+            if not args.stills:
+                out = make_take(name, still, left)
+                print(f"  -> {out.relative_to(ROOT)}: {probe(out)}", flush=True)
+    except QuotaError as e:
+        print(f"Cuota gratuita agotada por ahora ({e}). Sigue en la próxima ejecución.")
     return 0
 
 

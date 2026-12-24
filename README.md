@@ -1,32 +1,63 @@
 # Bot de frases de filósofos para Instagram (Reels)
 
-Prepara **cada día a las 22:00** un **Reel de ~15 s** (1080×1920) con una frase de `frases.csv` y te lo manda
+Prepara **cada día a las 22:00** un **Reel de 10 s** (1080×1920, 24 fps) con una frase de `frases.csv` y te lo manda
 **como borrador a Telegram**, con la descripción lista para copiar. Tú lo compartes a Instagram, eliges la música
-y publicas. Todo gratis: GitHub Actions (repo público = minutos ilimitados) + bot de Telegram.
+y publicas. Todo gratis: GitHub Actions (repo público = minutos ilimitados), Hugging Face y un bot de Telegram.
 
 > Instagram no permite que una app deje borradores dentro de la cuenta (su API solo publica al instante y no
 > puede añadir música de su biblioteca); por eso el borrador llega a Telegram.
 
-- **Escenas cinematográficas medievales y nocturnas**: el **caballero** de armadura negra y espada con su gato negro
-  acorazado, el **mago** de túnica negra y báculo con su gato negro, o los dos juntos (al azar: más el mago con
-  frases espirituales, más el caballero con el resto, juntos 1 de cada 5).
-- **La escena se adapta a la frase** (columna `escena`): combate, demonios, asedio a un castillo, fogata, heridos
-  tras la batalla, camino o vigilia/ritual. **Cada video es una sola toma continua** (sin saltar entre escenas):
-  un clip de `assets/clips/` y sus continuaciones. Si la toma aún no está completa, va en cámara lenta y el video
-  dura algo menos (~10 s).
-- Frase que aparece línea a línea en el tercio superior, autor y fuente, viñeta, grano de película y la marca de
-  agua **@entresombrasdelser** (`HANDLE` en `src/video.py`).
-- **Sin audio**: la música se añade al subirlo en Instagram. El color del texto depende del `tema` de la frase
-  (`reflexion` → cálido, `espiritual` → frío).
+- **Escenas de cine medieval y nocturnas**: el **caballero** de armadura negra y espada con su gato negro acorazado, el
+  **mago** de túnica negra y báculo con su gato negro, o los dos juntos (al azar: más el mago con frases espirituales,
+  más el caballero con el resto, juntos 1 de cada 5).
+- **La escena se adapta a la frase** (columna `escena`): combate, demonios, asedio a un castillo, fogata, heridos tras la
+  batalla, camino o vigilia/ritual. **Cada video es una sola toma continua**, generada entera de una vez: sin cortes, sin
+  trozos pegados y sin fotogramas inventados.
+- La frase emerge palabra a palabra en el cielo libre sobre los personajes: el montaje mide dónde empiezan y ajusta la
+  letra para no taparlos nunca. Debajo van el autor, la obra y la marca de agua **@entresombrasdelser** (`HANDLE` en
+  `src/text.py`).
+- **Sin audio**: la música se añade al subirlo en Instagram. El color depende del `tema` de la frase (`reflexion` →
+  cálido, `espiritual` → frío).
+
+**En el móvil:** abre el video en Telegram → Compartir → Instagram (Reels) → añade la música → activa **Etiqueta de IA**
+(Instagram la pide para videos realistas hechos con IA) → pega la descripción.
 
 ## Cómo funciona
-1. El workflow `daily.yml` se lanza cada hora entre 00 y 06 UTC; solo continúa si en `BOT_TZ` son las 22:00 o más.
-2. `bot.py` comprueba en `published.json` si ya se mandó el borrador de hoy (1 por día).
-3. Elige una frase aún no usada, renderiza el video (~2 min) y lo manda a Telegram: el video (con miniatura) y,
-   aparte, la descripción en un bloque que se copia con un toque.
-4. Se registra la frase en `published.json` (no se repite).
+1. **A las 22:00 en punto.** GitHub arranca las tareas programadas con horas de retraso, así que no se usa su reloj: cada
+   envío deja armado el del día siguiente con un temporizador (los entornos `espera-1h`…`espera-23h`, en *Settings →
+   Environments*). El cron de `daily.yml` es solo una red de seguridad: si no hay ninguno armado, arma uno.
+2. `src/plan.py` decide la frase y el personaje. Depende de cuántos borradores se han mandado, no de la fecha: si un día
+   falla, no se salta ninguna.
+3. `src/library.py` elige la toma de la biblioteca que mejor encaja y no ha salido hace poco; `src/video.py` monta el
+   video (~1 min) y `src/telegram.py` lo manda, con la descripción aparte en un bloque que se copia con un toque.
+4. Se registra en `published.json` (frase y toma) y se lanza `clips.yml`, que prepara las tomas de los próximos días.
 
-**En el móvil:** abre el video en Telegram → Compartir → Instagram (Reels) → añade la música → pega la descripción.
+Si algo falla, el bot avisa por Telegram y lo reintenta.
+
+## Biblioteca de tomas
+`tools/make_clips.py` crea cada toma gratis en Spaces públicos de Hugging Face: **FLUX.3 klein** dibuja el fotograma
+inicial y **LTX-2.5** lo anima 10 s a 24 fps. Antes de guardarla comprueba que dure lo debido, que no tenga cortes, que la
+cámara no se acerque y que los personajes dejen sitio a la frase.
+
+Las tomas se llaman `<personaje>-<escena>-<n>` y están en la publicación (*Releases*) **`tomas`**; las revisadas a mano,
+en `assets/tomas/`. Un `.jpg` sin `.mp4` es un fotograma que aún falta animar. Para no usar más una toma, bórrala de ahí.
+
+`clips.yml` hace una toma por ejecución, dos veces al día como mucho, y para cuando los próximos 7 borradores ya tienen la
+suya. Desde *Actions → Generar tomas → Run workflow* se puede pedir una concreta (p. ej. `mago-fogata-2`).
+
+```bash
+pip install -r requirements.txt gradio_client
+python tools/make_clips.py --plan                   # qué tomas faltan (no gasta nada)
+python tools/make_clips.py                          # genera la siguiente
+python tools/make_clips.py --stills mago-fogata-2   # solo el fotograma, para revisar el diseño
+```
+
+El aspecto de los personajes, los lugares y los movimientos se cambian en `src/scenes.py` (`K` y `KC` son el caballero y su
+gato; `W` y `WC`, el mago y el suyo).
+
+**Full HD nativo (opcional, gratis):** sin cuenta, Hugging Face da unos 180 s de GPU al día y las tomas salen a 832×1472
+(el montaje las amplía a 1080×1920). Con una cuenta gratuita son 300 s y salen directamente a 1088×1920: crea la cuenta,
+genera un token de lectura en *Settings → Access Tokens* y guárdalo con `gh secret set HF_TOKEN`.
 
 ## Configuración de Telegram (una vez)
 1. En Telegram, abre **@BotFather** → `/newbot` → elige nombre y usuario → copia el **token**.
@@ -39,51 +70,29 @@ y publicas. Todo gratis: GitHub Actions (repo público = minutos ilimitados) + b
 | `TELEGRAM_BOT_TOKEN` | el token de @BotFather |
 | `TELEGRAM_CHAT_ID` | tu Id de @userinfobot |
 
-Variable opcional `BOT_TZ` (por defecto `America/Santiago`). **Settings → Actions → General → Workflow permissions:
-Read and write.**
+Variable opcional `BOT_TZ` (por defecto `America/Santiago`).
 
-Para probar: **Actions → Borrador diario (Telegram) → Run workflow**, desmarcando *Solo generar el video* (y marcando
-*Enviar aunque ya se haya mandado* si hoy ya llegó uno).
+Para recibir uno ahora mismo: **Actions → Borrador diario (Telegram) → Run workflow**, desmarcando *Solo generar el
+video* y marcando *Enviar ahora mismo*. Cuenta como el borrador de hoy.
 
 ## Probar en local
 ```bash
-pip install -r requirements.txt
-python bot.py --dry-run                      # output/AAAA-MM-DD.mp4, sin enviar ni registrar
-python bot.py --dry-run --theme espiritual   # fuerza una frase espiritual
+python bot.py --dry-run                                     # output/AAAA-MM-DD.mp4, sin enviar ni registrar
 python bot.py --dry-run --escena combate --personaje mago   # fuerza escena y personaje
-python bot.py --dry-run --format image       # solo la imagen 1080x1350
+python bot.py --dry-run --toma caballero-vigilia-1          # fuerza la toma (o la ruta de un .mp4)
+python bot.py --dry-run --format image                      # solo una imagen 1080x1350
 ```
-
-## Biblioteca de clips
-`tools/make_clips.py` genera los clips gratis con dos Spaces públicos de Hugging Face: **FLUX.1-schnell** crea el
-fotograma de cada escena y **Wan 2.2** lo anima 5 s; ffmpeg lo interpola a 30 fps. Cada toma se alarga a ~15 s
-con dos continuaciones (`…-<n>b.mp4`, `…-<n>c.mp4`), animadas desde el final del trozo anterior para que no haya
-cortes. El catálogo (`CATALOGO` en el script) combina personaje × escena × lugar: 56 tomas llamadas
-`<personaje>-<escena>-<n>.mp4` (`python tools/make_clips.py --list` las muestra con sus trozos). Para cambiar el aspecto de los personajes, edita `K`, `KC`, `W`
-y `WC` al principio del script.
-```bash
-pip install gradio_client
-python tools/make_clips.py --stills --limit 4   # solo fotogramas (output/stills/), para revisarlos
-python tools/make_clips.py --wait               # genera lo que falte; si se agota la cuota, espera y sigue
-python tools/make_clips.py mago-fogata-1        # rehace una escena (y borra sus continuaciones)
-python tools/make_clips.py mago-fogata-1c       # rehace solo esa continuación
-```
-La cuota gratuita de GPU de Hugging Face es pequeña (~1-2 trozos por vez y luego hay que esperar a que se
-recargue). El workflow *Generar clips* completa la biblioteca solo (cada hora, desde los servidores de GitHub, primero
-las tomas completas del primer lugar de cada combinación) y se desactiva al terminar; para añadir escenas nuevas, edítalas y vuelve a
-activarlo. Al lanzarlo a mano puedes pedir solo fotogramas de escenas concretas: quedan para descargar en la
-ejecución (*Artifacts → fotogramas*).
 
 ## Frases y temas
 `frases.csv`: columnas `frase, autor, fuente, tema, escena`. Si añades frases, deja `tema` y `escena` vacíos y
 ejecuta `python tools/tag_quotes.py`: los rellena por autor y palabras clave (p. ej. «sufrimiento» → `heridos`,
-«abismo» → `demonios`). Puedes corregir cualquier fila a mano.
+«abismo» → `demonios`). Puedes corregir cualquier fila a mano. Cuando salen todas, empieza otra vuelta.
 
 ## Publicación directa (opcional, no se usa a diario)
-`python bot.py --publish` publica en Instagram con música rock original sintetizada (`src/music.py`), alojando el
-video en la rama `media`. Necesita el secreto `IG_ACCESS_TOKEN` (app de Meta con `instagram_business_content_publish`).
-El workflow *Preflight (no publica)* comprueba ese camino sin publicar nada.
+`python bot.py --publish` publica en Instagram con música original sintetizada (`src/music.py`), alojando el video en la
+rama `media`. Necesita el secreto `IG_ACCESS_TOKEN` (app de Meta con `instagram_business_content_publish`). El workflow
+*Preflight (no publica)* comprueba ese camino sin publicar nada.
 
-## Mantenimiento
-- GitHub puede retrasar los cron unos minutos; el margen 22:00–23:59 lo absorbe.
-- GitHub desactiva los workflows tras 60 días sin actividad; el bot hace commits cada día, así que no ocurre.
+## Licencias
+Los modelos (FLUX.3 klein y LTX-2.5) permiten el uso comercial a personas y empresas pequeñas y no reclaman derechos sobre
+los videos. Las tipografías de `fonts/` (Cormorant Garamond, Cinzel y EB Garamond) son SIL Open Font.
