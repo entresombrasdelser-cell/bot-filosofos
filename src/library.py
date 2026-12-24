@@ -22,6 +22,7 @@ from .scenes import AFINES, parse
 
 ROOT = Path(__file__).resolve().parent.parent
 LOCAL_DIR = ROOT / "assets" / "tomas"
+NEW_DIR = ROOT / "output" / "nuevas"  # recién generadas aquí: GitHub tarda un minuto en listar lo que se le sube
 CACHE_DIR = ROOT / "output" / "tomas"
 RELEASE = "tomas"
 RECENT = 30  # una toma no se repite hasta pasados tantos borradores (si hay otra opción)
@@ -78,7 +79,7 @@ class Library:
 
     def __init__(self) -> None:
         self.remote = remote_files()
-        self.local = {p.name: p for p in LOCAL_DIR.glob("*.*")} if LOCAL_DIR.exists() else {}
+        self.local = {p.name: p for folder in (NEW_DIR, LOCAL_DIR) for p in folder.glob("*.*")}
 
     def _names(self, ext: str) -> set[str]:
         files = [*self.remote, *self.local]

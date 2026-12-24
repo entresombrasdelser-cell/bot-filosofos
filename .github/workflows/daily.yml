@@ -46,7 +46,7 @@ jobs:
       horas: ${{ steps.turno.outputs.horas }}
       horas2: ${{ steps.turno.outputs.horas2 }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.ref_name }}
           sparse-checkout: |
@@ -99,7 +99,7 @@ jobs:
       group: instagram-bot
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.ref_name }} # lo último, no lo que había cuando se armó el temporizador
           sparse-checkout: |
@@ -107,7 +107,7 @@ jobs:
             !/assets/clips/
           sparse-checkout-cone-mode: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -170,7 +170,7 @@ jobs:
 
       - name: Subir video de prueba
         if: github.event_name == 'workflow_dispatch' && inputs.dry_run
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: video-prueba
           path: output/*.mp4

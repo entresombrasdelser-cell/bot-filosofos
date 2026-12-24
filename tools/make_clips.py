@@ -34,12 +34,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from src import plan, state as st  # noqa: E402
-from src.library import RELEASE, Library  # noqa: E402
+from src.library import NEW_DIR as OUT_DIR, RELEASE, Library  # noqa: E402
 from src.media import check_take, ffmpeg_exe, probe, subject_tops  # noqa: E402
 from src.quotes import load_quotes  # noqa: E402
 from src.scenes import motion_prompt, parse, seed, still_prompt  # noqa: E402
 
-OUT_DIR = ROOT / "output" / "nuevas"
 BAD = "descartada-"  # prefijo de las tomas que no pasan el control: se guardan para poder revisarlas
 TOKEN = os.environ.get("HF_TOKEN", "").strip() or None
 QUOTA = 300 if TOKEN else 180  # segundos de GPU al día: con cuenta gratuita / sin cuenta
