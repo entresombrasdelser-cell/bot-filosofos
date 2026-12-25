@@ -311,6 +311,7 @@ SCENES = {
 # (personaje, escena) -> versiones (fotograma, movimiento), que se van turnando. Solo en escenas de descanso: en las de
 # oración y combate no pega. Cuándo toca una de estas lo decide src/plan.py.
 
+CAMPFIRE = "A small campfire of burning logs glows on the ground."
 SIP = ("The knight slowly lifts the {can} can to his lips, takes one long calm sip and lowers it again to his knee, "
        "breathing out. The can is rigid metal and keeps its exact shape and design in his hand.")
 LAP = ("laps the drink from the top of the {can} can with small quick licks of its pink tongue, pauses to lick its nose, and "
@@ -327,16 +328,16 @@ MONSTER = {
         "fires flare up and the torches of the army advance like a river of light."),
     ],
     ("caballero", "fogata"): [(
-        f"{K_FACE[0].upper()}{K_FACE[1:]}, sits by a small campfire, his longsword resting beside him, looking down at his "
-        f"cat with quiet affection. Next to him, on a low flat stone, stands {CAN_BLACK}, open, the logo clearly visible in "
-        f"the firelight. Crouched on its four paws at the stone, its head leaning over the top of the can to drink from it, "
+        f"{CAMPFIRE} On one side of it sits {K_FACE}, his longsword resting beside him, looking down at his cat with quiet "
+        f"affection. Next to him, on a low flat stone away from the fire, stands {CAN_BLACK}, the logo clearly visible. "
+        f"Crouched on its four paws at the stone, leaning its head over the can with its muzzle at the rim to drink from it, "
         f"is {KC}.",
         f"The armored black cat {LAP.format(can='black')} The knight watches it, breathing slowly, with a faint smile. The "
         "campfire crackles and warm light dances over the black armor. Sparks rise from the fire and fade in the dark."),
         (
-        f"{K_FACE[0].upper()}{K_FACE[1:]}, sits by a small campfire, one forearm resting on his knee, holding {CAN_WHITE} in "
-        "his gauntleted hand, the logo clearly visible in the firelight, his longsword resting beside him. Curled up close "
-        f"to him, warm firelight on its fur and armor, lies {KC}.",
+        f"{CAMPFIRE} Beside it sits {K_FACE}, one forearm resting on his knee, holding {CAN_WHITE} in his gauntleted hand, "
+        "the logo clearly visible, his longsword resting beside him. Curled up close to him, warm firelight on its fur and "
+        f"armor, lies {KC}.",
         f"{SIP.format(can='white')} He looks into the flames. The armored black cat remains lying down, breathing calmly, "
         "flicks an ear and slowly blinks. The campfire crackles, warm light dances over the black armor, sparks rise and "
         "fade in the dark."),
@@ -350,9 +351,9 @@ MONSTER = {
         "remains sitting against his leg, looks up at him and slowly blinks. His torn cape moves in the wind."),
     ],
     ("mago", "fogata"): [(
-        f"{W[0].upper()}{W[1:]}, sits by a small campfire, looking down at his cat with amusement. Next to him, on a low flat "
-        f"stone, stands {CAN_WHITE}, open, the logo clearly visible in the firelight. Crouched on its four paws at the "
-        f"stone, its head leaning over the top of the can to drink from it, is {WC}.",
+        f"{CAMPFIRE} On one side of it sits {W}, looking down at his cat with amusement. Next to him, on a low flat stone away "
+        f"from the fire, stands {CAN_WHITE}, the logo clearly visible. Crouched on its four paws at the stone, leaning its "
+        f"head over the can with its muzzle at the rim to drink from it, is {WC}.",
         f"The black cat {LAP.format(can='white')} The old wizard watches it, breathing slowly, and strokes his beard. The "
         "campfire crackles and warm light dances over his face. Sparks rise from the fire and fade in the dark."),
     ],

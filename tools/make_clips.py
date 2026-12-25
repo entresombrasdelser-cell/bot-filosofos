@@ -51,7 +51,6 @@ MIN_TOP = 0.24  # si los personajes del fotograma empiezan más arriba, se inten
 
 # Fotogramas: Space, función y parámetros propios (todos con licencia que permite este uso)
 STILL_SIZE = (1088, 1920)
-STILL_COST = 68  # segundos de GPU que hay que tener libres para pedir uno (gasta unos 14)
 STILL_SPACES = [
     ("black-forest-labs/flux-3-image-klein", "/generate",
      {"mode_choice": "Distilled (16 steps)", "num_inference_steps": 16}),
@@ -59,6 +58,7 @@ STILL_SPACES = [
      {"mode_choice": "Distilled (4 steps)", "num_inference_steps": 4, "width": 576, "height": 1024}),
     ("mrfakename/Z-Image-Turbo", "/generate_image", {"num_inference_steps": 9}),
 ]
+NO_BRANDS = "black-forest-labs/"  # no admiten marcas registradas: las tomas con la lata de Monster ni se les piden
 
 # LTX-2.5: Space, función y segundos que reserva según los píxeles totales (ancho x alto x fotogramas); cuentan doble
 VIDEO_SPACES = [
@@ -123,6 +123,8 @@ def make_still(name: str) -> Path:
         values = {"prompt": still_prompt(name), "input_images": [], "seed": _seed(name) + attempt, "width": w,
                   "height": h, "randomize_seed": False, "guidance_scale": 1.0, "prompt_upsampling": False}
         for space, api, own in STILL_SPACES:
+            if parse(name).monster and space.startswith(NO_BRANDS):
+                continue
             try:
                 image = Image.open(_call(space, api, values | own, 300)).convert("RGB")
             except QuotaError as e:
@@ -247,6 +249,7 @@ def main() -> int:
     ap.add_argument("--plan", action="store_true", help="solo muestra qué tomas faltan para los próximos borradores")
     ap.add_argument("--ahead", type=int, default=AHEAD, help="borradores que se preparan por adelantado")
     ap.add_argument("--upload", action="store_true", help="sube lo generado a la biblioteca de GitHub")
+    ap.add_argument("--big", action="store_true", help="a la mayor resolución que quepa (necesita HF_TOKEN)")
     args = ap.parse_args()
 
     bad = [n for n in args.names if not parse(n)]
@@ -266,7 +269,7 @@ def main() -> int:
     if not args.names and lib.made_since(22) >= PER_DAY:
         print(f"Hoy ya se generaron {PER_DAY} tomas: sigo mañana.")
         return 0
-    big = bool(TOKEN) and (bool(args.names) or args.ahead - len(todo) >= RESERVE)
+    big = bool(TOKEN) and (args.big or (not args.names and args.ahead - len(todo) >= RESERVE))
     try:
         for name in todo if args.names else todo[:1]:  # una por ejecución
             left = QUOTA

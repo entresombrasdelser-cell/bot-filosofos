@@ -17,6 +17,10 @@ on:
         description: "Solo los fotogramas iniciales, para revisar el diseño"
         type: boolean
         default: false
+      grande:
+        description: "A la mayor resolución que quepa en la cuota de la cuenta"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -53,7 +57,9 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           TOMAS: ${{ inputs.tomas }}
           SOLO: ${{ inputs.solo_fotogramas }}
+          GRANDE: ${{ inputs.grande }}
         run: |
           args=(--upload $TOMAS)
           if [ "$SOLO" = "true" ]; then args+=(--stills); fi
+          if [ "$GRANDE" = "true" ]; then args+=(--big); fi
           timeout 25m python tools/make_clips.py "${args[@]}" || echo "::warning::Generación interrumpida; se reintentará."
