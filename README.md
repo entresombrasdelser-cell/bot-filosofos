@@ -13,7 +13,7 @@ y publicas. Todo gratis: GitHub Actions (repo público = minutos ilimitados), Hu
 - **La escena se adapta a la frase** (columna `escena`): combate, demonios, asedio a un castillo, fogata, heridos tras la
   batalla, camino o vigilia/ritual. **Cada video es una sola toma continua**, generada entera de una vez: sin cortes, sin
   trozos pegados y sin fotogramas inventados.
-- **Con una lata de Monster** (blanca o negra sin azúcar), que bebe el caballero o su gato: sale en las escenas de descanso
+- **Con una lata de Monster** (la negra sin azúcar: su logo verde se reconoce mejor), que bebe el caballero o su gato: sale en las escenas de descanso
   —hoguera, tras la batalla y mirando el asedio—, en 1 de cada 5 videos más o menos y nunca dos días seguidos. Se cambia
   en `MONSTER` (`src/scenes.py`).
 - La frase emerge palabra a palabra en el cielo libre sobre los personajes: el montaje mide dónde empiezan y ajusta la

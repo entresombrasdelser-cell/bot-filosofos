@@ -51,7 +51,6 @@ W = ("an old wizard in a long black hooded robe of heavy worn wool, with a long 
 WC = "his companion, a sleek real black cat with natural feline anatomy, glossy black fur and glowing golden eyes"
 CATS = ("exactly two real black cats with natural feline anatomy: one wearing a miniature suit of jet-black plate armor "
         "with a small open-faced helmet, the other without armor, sleek, with glowing golden eyes")
-CAN_WHITE = "a tall slim white and silver can of Monster Energy Ultra with the clawed M logo"
 CAN_BLACK = "a tall black can of Monster Energy Zero Sugar with the bright green clawed M logo"
 
 # ------------------------------------------------------------------ estilo y cámara
@@ -310,7 +309,8 @@ SCENES = {
 # ------------------------------------------------------------------ con una lata de Monster
 # (personaje, escena) -> versiones (fotograma, movimiento), que se van turnando. Solo en escenas de descanso: en las de
 # oración y combate no pega. Cuándo toca una de estas lo decide src/plan.py. El encuadre es más cercano que en el resto:
-# si la lata se ve pequeña, al animarla el logo se queda en tres rayas.
+# si la lata se ve pequeña, al animarla el logo se queda en tres rayas. Siempre la negra sin azúcar: en movimiento su
+# garra verde se reconoce hasta en miniatura, y el logo gris de la blanca no.
 
 NEAR = ("Vertical 9:16 medium shot with immense negative space above. The characters are close to the camera, large, sharp "
         "and richly detailed, but low in the picture: they fill the lower half of the frame, and the top of the tallest head "
@@ -329,10 +329,10 @@ LAP = ("laps the drink from the top of the {can} can with small quick licks of i
        f"goes back to lapping. It stays crouched on its four paws and the can stands still on the stone. {KEEP}")
 MONSTER = {
     ("caballero", "asedio"): [(
-        f"Seen from the side and from the waist up, {K_FACE}, sits on a hilltop, holding {CAN_WHITE} {HOLD}. Close beside "
+        f"Seen from the side and from the waist up, {K_FACE}, sits on a hilltop, holding {CAN_BLACK} {HOLD}. Close beside "
         f"him, on a rock, looking the same way, sits {KC}. They calmly watch a huge black medieval castle under siege far "
         "away in the valley: fires on its walls, siege towers and hundreds of tiny torches of an advancing army.",
-        f"{SIP.format(can='white')} His hair and cape move in the wind. The armored black cat remains sitting beside him, "
+        f"{SIP.format(can='black')} His hair and cape move in the wind. The armored black cat remains sitting beside him, "
         "turning its ears and moving the tip of its tail. Far away burning arrows fly in slow arcs over the castle walls, "
         "fires flare up and the torches of the army advance like a river of light."),
     ],
@@ -343,8 +343,8 @@ MONSTER = {
         "dark."),
         (
         f"A small campfire of burning logs glows on the ground. Beside it, seen from the waist up, sits {K_FACE}, holding "
-        f"{CAN_WHITE} {HOLD}. Curled up against him, warm firelight on its fur and armor, lies {KC}.",
-        f"{SIP.format(can='white')} He looks into the flames. The armored black cat remains lying down, breathing calmly, "
+        f"{CAN_BLACK} {HOLD}. Curled up against him, warm firelight on its fur and armor, lies {KC}.",
+        f"{SIP.format(can='black')} He looks into the flames. The armored black cat remains lying down, breathing calmly, "
         "flicks an ear and slowly blinks. The campfire crackles, warm light dances over the black armor, sparks rise and "
         "fade in the dark."),
     ],
@@ -356,8 +356,8 @@ MONSTER = {
         "remains sitting against his side, looks up at him and slowly blinks. His torn cape moves in the wind."),
     ],
     ("mago", "fogata"): [(
-        f"{LICK.format(can=CAN_WHITE, cat=WC)} A few steps behind them, {W}, {FIRE_BEHIND} with amusement.",
-        f"The black cat {LAP.format(can='white')} Behind it, the old wizard watches it, breathing slowly, and strokes his "
+        f"{LICK.format(can=CAN_BLACK, cat=WC)} A few steps behind them, {W}, {FIRE_BEHIND} with amusement.",
+        f"The black cat {LAP.format(can='black')} Behind it, the old wizard watches it, breathing slowly, and strokes his "
         "beard. The campfire crackles and warm light dances over his face. Sparks rise from the fire and fade in the dark."),
     ],
 }
