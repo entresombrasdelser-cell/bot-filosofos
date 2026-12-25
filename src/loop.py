@@ -9,7 +9,6 @@ Los generadores gratuitos dan ~10 s por toma con esta calidad. Según lo que se 
 """
 from __future__ import annotations
 
-import re
 import subprocess
 from collections.abc import Iterator
 from pathlib import Path
@@ -17,7 +16,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from .media import ffmpeg_exe, gray_frames, probe
+from .media import color_tags, ffmpeg_exe, gray_frames, probe
 
 JOIN = 22  # fotogramas que dura cada unión (~1 s)
 REACH = 30  # cuántos fotogramas se pueden recortar de cada extremo para que coincida el paso
@@ -116,18 +115,6 @@ def _repeated(start: int, end: int, need: float) -> list[int]:
 
 # ------------------------------------------------------------------ video
 
-def _tags(take: Path) -> list[str]:
-    """Las etiquetas de color de la toma, para que la copia de trabajo se interprete igual."""
-    err = subprocess.run([ffmpeg_exe(), "-hide_banner", "-i", str(take)], capture_output=True, text=True,
-                         encoding="utf-8", errors="replace").stderr
-    m = re.search(r"Video:.*?yuv\w+\((?:tv|pc), (?:(\w+)/(\w+)/(\w+)|(bt709|smpte170m|bt470bg))", err)
-    if not m:
-        return []
-    space, primaries, trc = (m[1], m[2], m[3]) if m[1] else (m[4],) * 3
-    pairs = (("-colorspace", space), ("-color_primaries", primaries), ("-color_trc", trc))
-    return [x for flag, value in pairs if value != "unknown" for x in (flag, value)]
-
-
 def extend(take: Path, seconds: float, out: Path, one_way: bool = False) -> str:
     """Escribe en `out` la toma alargada hasta `seconds` (copia de trabajo sin pérdida) y devuelve cómo lo ha hecho.
     `one_way`: lo que se ve no puede ir hacia atrás."""
@@ -159,7 +146,7 @@ def extend(take: Path, seconds: float, out: Path, one_way: bool = False) -> str:
             fps, seam, how = MAX_FPS, [], "de ida y vuelta"
             order = _there_and_back(count, round(seconds * fps))
         cmd = [ffmpeg_exe(), "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", f"{w}x{h}", "-r",
-               f"{fps:.6g}", "-i", "-", "-c:v", "libx264", "-qp", "0", "-preset", "ultrafast", *_tags(take), str(out)]
+               f"{fps:.6g}", "-i", "-", "-c:v", "libx264", "-qp", "0", "-preset", "ultrafast", *color_tags(take), str(out)]
         with subprocess.Popen(cmd, stdin=subprocess.PIPE) as proc:
             for i in order:
                 proc.stdin.write(frame(i) if i >= 0 else seam[-1 - i])

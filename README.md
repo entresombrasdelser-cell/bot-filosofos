@@ -45,7 +45,8 @@ cámara no se acerque y que los personajes dejen sitio a la frase.
 
 Generar 20 s de una vez no cabe en el cupo diario gratuito, así que `src/loop.py` alarga cada toma al montarla. Si acaba
 casi como empieza, la repite y funde el final con el principio siguiendo el movimiento; si los personajes han cambiado de
-sitio, la recorre de vuelta. En los dos casos sin ningún salto.
+sitio, la recorre de vuelta. En los dos casos sin ningún salto. Antes, `src/sharp.py` limpia y amplía la toma combinando
+cada fotograma con sus vecinos, para que se vea más nítida.
 
 Las tomas se llaman `<personaje>-<escena>-<n>` (con la lata, `<personaje>-<escena>-monster-<n>`) y están en la publicación
 (*Releases*) **`tomas`**; las revisadas a mano, en `assets/tomas/`. Un `.jpg` sin `.mp4` es un fotograma que aún falta
@@ -90,6 +91,9 @@ video* y marcando *Enviar ahora mismo*. Cuenta como el borrador de hoy.
 
 Para recibir uno de más sin tocar el de las 22:00, desmarca *Solo generar el video* y escribe en *Mandar ya, como extra*
 qué número de los próximos quieres (1 = el siguiente). Cuando llegue su día ya no se repite.
+
+Para que te vuelva a mandar uno ya enviado (por ejemplo, tras retocar su toma), escribe el nombre de la toma en *Volver a
+mandar ya*. Tampoco toca el de las 22:00.
 
 ## Probar en local
 ```bash

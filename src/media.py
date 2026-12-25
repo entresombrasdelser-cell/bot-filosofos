@@ -47,6 +47,18 @@ def probe(video: Path) -> Info:
     return Info(int(size[1]), int(size[2]), float(fps[1]), int(h) * 3600 + int(m) * 60 + float(s))
 
 
+def color_tags(video: Path) -> list[str]:
+    """Las etiquetas de color del video, para que sus copias de trabajo se interpreten igual."""
+    err = subprocess.run([ffmpeg_exe(), "-hide_banner", "-i", str(video)], capture_output=True, text=True,
+                         encoding="utf-8", errors="replace").stderr
+    m = re.search(r"Video:.*?yuv\w+\((?:tv|pc), (?:(\w+)/(\w+)/(\w+)|(bt709|smpte170m|bt470bg))", err)
+    if not m:
+        return []
+    space, primaries, trc = (m[1], m[2], m[3]) if m[1] else (m[4],) * 3
+    pairs = (("-colorspace", space), ("-color_primaries", primaries), ("-color_trc", trc))
+    return [x for flag, value in pairs if value != "unknown" for x in (flag, value)]
+
+
 def gray_frames(video: Path, w: int = 90, h: int = 160) -> np.ndarray:
     """Todos los fotogramas en miniatura y en gris: (n, h, w), valores 0-255."""
     raw = subprocess.run([ffmpeg_exe(), "-loglevel", "error", "-i", str(video), "-vf", f"scale={w}:{h}:flags=area",

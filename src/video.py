@@ -1,9 +1,9 @@
 """Montaje del Reel: una toma continua (src/library.py) + la frase (src/text.py), con acabado de cine.
 
 1080x1920, 20 s y sin audio (la música se elige en Instagram). Es un solo plano, sin cortes: como las tomas duran ~10 s,
-src/loop.py las alarga sin que se note. Aquí se escala, se corrige el color, se le da resplandor a las luces y grano
-fino, y se coloca la frase en el cielo libre sobre los personajes: el montaje mide dónde empiezan y ajusta el cuerpo de
-la letra (y, si hace falta, baja un poco la imagen) para no taparlos nunca.
+src/loop.py las alarga sin que se note; antes, src/sharp.py las limpia y las amplía con más nitidez. Aquí se corrige el
+color, se le da resplandor a las luces y grano fino, y se coloca la frase en el cielo libre sobre los personajes: el
+montaje mide dónde empiezan y ajusta el cuerpo de la letra (y, si hace falta, baja un poco la imagen) para no taparlos.
 """
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ from PIL import Image
 from .loop import extend
 from .media import ffmpeg_exe, probe, subject_tops
 from .scenes import one_way
+from .sharp import enhance
 from .text import PAD, PALETTES, TextBlock
 
 W, H = 1080, 1920
@@ -121,9 +122,14 @@ def render_video(frase: str, autor: str, fuente: str, theme: str, take: Path, ou
     with tempfile.TemporaryDirectory() as tmp:
         shade, seam, wav = Path(tmp) / "shade.png", Path(tmp) / "seam.png", Path(tmp) / "music.wav"
         full = take
-        if probe(take).seconds < SECONDS:
-            full = Path(tmp) / "full.mkv"
-            print(f"  toma alargada: {extend(take, SECONDS, full, one_way(take.stem))}", flush=True)
+        if probe(take).width < W:
+            full = Path(tmp) / "sharp.mkv"
+            enhance(take, full, W, H)
+            print("  toma limpia y ampliada con más nitidez", flush=True)
+        if probe(full).seconds < SECONDS:
+            longer = Path(tmp) / "long.mkv"
+            print(f"  toma alargada: {extend(full, SECONDS, longer, one_way(take.stem))}", flush=True)
+            full = longer
         info = probe(full)
         seconds, rate = min(int(info.seconds * info.fps + 0.01) / info.fps, SECONDS), f"{info.fps:g}"
         _save16(shade, _shade(sky_light(take), text_y + block.height))
