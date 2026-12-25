@@ -211,15 +211,5 @@
       "media_id": "borrador",
       "toma": "caballero-vigilia-1"
     }
-  ],
-  "adelantados": [
-    {
-      "id": "a2885ca1c58d",
-      "date": "2026-12-24",
-      "autor": "Friedrich Nietzsche",
-      "media_id": "borrador",
-      "toma": "caballero-asedio-monster-1",
-      "turno": 37
-    }
   ]
 }
