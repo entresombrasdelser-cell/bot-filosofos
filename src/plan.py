@@ -47,6 +47,16 @@ def upcoming(quotes: list[Quote], state: dict, count: int = 1) -> list[Item]:
     return items
 
 
+def resend(quotes: list[Quote], state: dict, toma: str) -> Item:
+    """El último borrador que salió con esa toma, para volver a mandarlo."""
+    sent = next((p for p in reversed([*st.entries(state), *st.early(state)]) if p.get("toma") == toma), None)
+    quote = next((q for q in quotes if sent and q.id == sent["id"]), None)
+    take = parse(toma)
+    if not quote or not take:
+        raise RuntimeError(f"No consta ningún borrador enviado con la toma «{toma}».")
+    return Item(quote, take.personaje, 0, take.monster)
+
+
 def used_takes(state: dict) -> list[str]:
     """Tomas ya enviadas, de la más antigua a la más reciente."""
     return [p["toma"] for p in [*st.entries(state), *st.early(state)] if p.get("toma")]

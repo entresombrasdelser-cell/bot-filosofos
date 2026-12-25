@@ -58,8 +58,9 @@ def gray_frames(video: Path, w: int = 90, h: int = 160) -> np.ndarray:
 def subject_tops(video: Path, every: float = 2.0) -> list[float]:
     """Altura (0 = arriba, 1 = abajo) a la que empiezan los personajes, cada `every` segundos (o la de una imagen).
 
-    Lo enfocado tiene detalle fino y el cielo, la niebla y los fondos desenfocados no: se busca la primera fila donde
-    el detalle del centro de la imagen sube claramente sobre el del cielo."""
+    Lo enfocado tiene detalle fino y el cielo, la niebla y los fondos desenfocados no: se sube desde los personajes
+    mientras haya filas con claramente más detalle que el cielo, hasta topar con una franja lisa. Las nubes que haya
+    más arriba no cuentan."""
     step = 1 if Path(video).suffix == ".jpg" else max(1, round(every * probe(video).fps))
     raw = subprocess.run([ffmpeg_exe(), "-loglevel", "error", "-i", str(video), "-vf",
                           f"select=not(mod(n\\,{step})),scale=720:1280:flags=lanczos,format=gray", "-fps_mode",
@@ -72,7 +73,16 @@ def subject_tops(video: Path, every: float = 2.0) -> list[float]:
         rows = np.convolve(np.sort(grid, axis=1)[:, -12:].mean(1), np.ones(3) / 3, "same")
         sky, body = np.median(rows[8:40]), rows[64:136].mean()
         above = rows >= sky + 0.2 * (body - sky)
-        tops.append(next((i for i in range(16, 100) if above[i:i + 4].all()), 80) / 160)
+        solid = np.zeros(160, bool)
+        for i in range(16, 100):  # una fila suelta es ruido: tienen que ser cuatro seguidas
+            if above[i:i + 4].all():
+                solid[i:i + 4] = True
+        top = 100
+        while top > 16 and solid[top - 8:top].any():
+            top -= 1
+        if top == 100 or solid[16:top].mean() > 0.4:  # sin un cielo liso encima la medida no es fiable: la más alta
+            top = next(iter(np.flatnonzero(solid)), 80)
+        tops.append(int(top) / 160)
     return tops
 
 

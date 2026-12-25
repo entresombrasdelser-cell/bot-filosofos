@@ -1,9 +1,9 @@
 """Montaje del Reel: una toma continua (src/library.py) + la frase (src/text.py), con acabado de cine.
 
-1080x1920 a 24 fps, ~10 s y sin audio (la música se elige en Instagram). La toma va tal cual se generó: un solo plano a
-su velocidad real. Aquí se escala, se corrige el color, se le da resplandor a las luces y grano fino, y se coloca la
-frase en el cielo libre sobre los personajes: el montaje mide dónde empiezan y ajusta el cuerpo de la letra (y, si hace
-falta, baja un poco la imagen) para no taparlos nunca.
+1080x1920, 20 s y sin audio (la música se elige en Instagram). Es un solo plano, sin cortes: como las tomas duran ~10 s,
+src/loop.py las alarga sin que se note. Aquí se escala, se corrige el color, se le da resplandor a las luces y grano
+fino, y se coloca la frase en el cielo libre sobre los personajes: el montaje mide dónde empiezan y ajusta el cuerpo de
+la letra (y, si hace falta, baja un poco la imagen) para no taparlos nunca.
 """
 from __future__ import annotations
 
@@ -14,11 +14,13 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from .loop import extend
 from .media import ffmpeg_exe, probe, subject_tops
+from .scenes import one_way
 from .text import PAD, PALETTES, TextBlock
 
-W, H, FPS = 1080, 1920, 24
-MAX_SECONDS = 12.0
+W, H = 1080, 1920
+SECONDS = 20.0  # lo que dura el Reel
 TEXT_TOP = 236  # por encima, Instagram pone su cabecera (y la cuadrícula 3:4 del perfil recorta)
 SUBJECT_AT = 800  # altura a la que conviene que empiecen los personajes
 MAX_SHIFT = 190  # cuánto se puede bajar la imagen (lo que se pierde abajo lo tapa la descripción del Reel)
@@ -39,9 +41,10 @@ def subject_top(video: Path) -> float:
     usual = float(np.median(tops))
     while tops[0] < usual - 0.12:  # las tomas empiezan en reposo: si solo "suben" al principio, es el fondo (un castillo)
         tops.pop(0)
-    if min(tops) > 0.2:
-        return min(tops)
-    return usual if usual > 0.2 else 0.45  # un cielo lleno de ramas engaña al detector: posición habitual
+    real = [t for t in tops if t > 0.2]  # más arriba no hay personajes: son nubes o ramas que engañan al detector
+    if len(real) * 4 < len(tops) or not real:
+        return 0.45  # posición habitual
+    return min(real) if len(real) == len(tops) or max(real) - min(real) < 0.15 else float(np.median(real))
 
 
 def sky_light(video: Path) -> float:
@@ -73,10 +76,10 @@ def _shade(light: float, bottom: float) -> np.ndarray:
 
 # ------------------------------------------------------------------ render
 
-def _graph(theme: str, seconds: float, shift: int, text_y: int) -> str:
+def _graph(theme: str, seconds: float, fps: float, shift: int, text_y: int) -> str:
     parts = [
         # escalado de calidad y limpieza: quita bandas de los cielos y devuelve nitidez sin halos (CAS)
-        f"[0:v]fps={FPS},scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos+accurate_rnd+full_chroma_int,"
+        f"[0:v]fps={fps:g},scale={W}:{H}:force_original_aspect_ratio=increase:flags=lanczos+accurate_rnd+full_chroma_int,"
         f"crop={W}:{H},setsar=1,format=yuv444p10le,deband=1thr=0.006:2thr=0.006:3thr=0.006:range=20,cas=0.45,"
         "format=gbrp10le[clean]"]
     if shift:  # la imagen baja y el hueco de arriba se rellena con ella misma muy desenfocada, sin borde visible
@@ -106,7 +109,6 @@ def render_video(frase: str, autor: str, fuente: str, theme: str, take: Path, ou
                  music: bool = False) -> float:
     """Genera el Reel a partir de la toma y devuelve su duración en segundos."""
     theme = theme if theme in PALETTES else "reflexion"
-    seconds = min(int(probe(take).seconds * FPS) / FPS, MAX_SECONDS)
     subject = subject_top(take) * H
     shift = int(np.clip(SUBJECT_AT - subject, 0, MAX_SHIFT)) // 2 * 2
     room = int(np.clip(subject + shift - 24 - TEXT_TOP, 330, 620))
@@ -118,28 +120,35 @@ def render_video(frase: str, autor: str, fuente: str, theme: str, take: Path, ou
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         shade, seam, wav = Path(tmp) / "shade.png", Path(tmp) / "seam.png", Path(tmp) / "music.wav"
+        full = take
+        if probe(take).seconds < SECONDS:
+            full = Path(tmp) / "full.mkv"
+            print(f"  toma alargada: {extend(take, SECONDS, full, one_way(take.stem))}", flush=True)
+        info = probe(full)
+        seconds, rate = min(int(info.seconds * info.fps + 0.01) / info.fps, SECONDS), f"{info.fps:g}"
         _save16(shade, _shade(sky_light(take), text_y + block.height))
         cw, ch = block.canvas
-        cmd = [ffmpeg_exe(), "-y", "-loglevel", "error", "-i", str(take),
-               "-loop", "1", "-framerate", str(FPS), "-i", str(shade),
-               "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{cw}x{ch}", "-r", str(FPS), "-i", "-"]
+        cmd = [ffmpeg_exe(), "-y", "-loglevel", "error", "-i", str(full),
+               "-loop", "1", "-framerate", rate, "-i", str(shade),
+               "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{cw}x{ch}", "-r", rate, "-i", "-"]
         if shift:
             _save16(seam, np.repeat(_smooth((np.arange(H, dtype=np.float32)[:, None] - shift) / SEAM), W, axis=1))
-            cmd += ["-loop", "1", "-framerate", str(FPS), "-i", str(seam)]
+            cmd += ["-loop", "1", "-framerate", rate, "-i", str(seam)]
         if music:
             from .music import make_track
             make_track(theme, seed, wav)
             cmd += ["-i", str(wav)]
-        cmd += ["-filter_complex", _graph(theme, seconds, shift, text_y - PAD), "-map", "[out]"]
+        cmd += ["-filter_complex", _graph(theme, seconds, info.fps, shift, text_y - PAD), "-map", "[out]"]
         cmd += ["-map", f"{4 if shift else 3}:a", "-c:a", "aac", "-b:a", "256k"] if music else ["-an"]
-        # calidad alta: Instagram y Telegram recomprimen, y cuanto mejor llega, mejor queda (aq-mode 3 cuida lo oscuro)
+        # calidad alta: Instagram recomprime, y cuanto mejor llega, mejor queda (aq-mode 3 cuida lo oscuro). El tope de
+        # datos deja 20 s en unos 40 MB: Telegram no admite más de 50
         cmd += ["-t", f"{seconds:.3f}", "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-profile:v", "high",
-                "-level", "4.2", "-maxrate", "18M", "-bufsize", "36M", "-x264-params", "aq-mode=3:aq-strength=0.9",
-                "-g", str(FPS * 2), "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+                "-level", "4.2", "-maxrate", "15M", "-bufsize", "30M", "-x264-params", "aq-mode=3:aq-strength=0.9",
+                "-g", str(round(info.fps * 2)), "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
                 "-color_range", "tv", "-movflags", "+faststart", str(out_path)]
         proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
         try:
-            for frame in block.frames(round(seconds * FPS), FPS):
+            for frame in block.frames(round(seconds * info.fps), info.fps):
                 proc.stdin.write(frame)
         except BrokenPipeError:  # ffmpeg ya terminó (o falló: lo dice su código de salida)
             pass

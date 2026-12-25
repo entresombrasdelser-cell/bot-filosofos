@@ -1,6 +1,6 @@
 # Bot de frases de filósofos para Instagram (Reels)
 
-Prepara **cada día a las 22:00** un **Reel de 10 s** (1080×1920, 24 fps) con una frase de `frases.csv` y te lo manda
+Prepara **cada día a las 22:00** un **Reel de 20 s** (1080×1920) con una frase de `frases.csv` y te lo manda
 **como borrador a Telegram**, con la descripción lista para copiar. Tú lo compartes a Instagram, eliges la música
 y publicas. Todo gratis: GitHub Actions (repo público = minutos ilimitados), Hugging Face y un bot de Telegram.
 
@@ -42,6 +42,10 @@ Si algo falla, el bot avisa por Telegram y lo reintenta.
 inicial (**Z-Image** en las de la lata de Monster, porque los programas de FLUX no admiten marcas registradas) y
 **LTX-2.5** lo anima 10 s a 24 fps. Antes de guardarla comprueba que dure lo debido, que no tenga cortes, que la
 cámara no se acerque y que los personajes dejen sitio a la frase.
+
+Generar 20 s de una vez no cabe en el cupo diario gratuito, así que `src/loop.py` alarga cada toma al montarla. Si acaba
+casi como empieza, la repite y funde el final con el principio siguiendo el movimiento; si los personajes han cambiado de
+sitio, la recorre de vuelta. En los dos casos sin ningún salto.
 
 Las tomas se llaman `<personaje>-<escena>-<n>` (con la lata, `<personaje>-<escena>-monster-<n>`) y están en la publicación
 (*Releases*) **`tomas`**; las revisadas a mano, en `assets/tomas/`. Un `.jpg` sin `.mp4` es un fotograma que aún falta

@@ -379,6 +379,13 @@ def parse(name: str) -> Toma | None:
     return None if toma and toma.monster and toma[:2] not in MONSTER else toma
 
 
+def one_way(name: str) -> bool:
+    """Si la toma no se puede pasar al revés (src/loop.py): quien camina andaría de espaldas y el humo de la pipa del mago
+    le volvería a la boca."""
+    toma = parse(name)
+    return bool(toma) and (toma.escena == "camino" or toma[:2] == ("mago", "fogata"))
+
+
 def seed(name: str) -> int:
     return zlib.crc32(name.encode()) % 2_000_000_000
 

@@ -27,6 +27,10 @@ on:
         description: "Mandar ya, como extra, el borrador nº N de los próximos (1 = el siguiente)"
         type: string
         default: ""
+      repetir:
+        description: "Volver a mandar ya el borrador que salió con esta toma, p. ej. caballero-fogata-1"
+        type: string
+        default: ""
       programado:
         description: "Uso interno: dejar armado el envío de las 22:00"
         type: boolean
@@ -139,6 +143,7 @@ jobs:
           FORCE: ${{ inputs.force }}
           TOMA: ${{ inputs.toma }}
           ADELANTAR: ${{ inputs.adelantar }}
+          REPETIR: ${{ inputs.repetir }}
         run: |
           args=()
           if [ "$MANUAL" = "true" ]; then
@@ -146,6 +151,7 @@ jobs:
             if [ "$FORCE" = "true" ]; then args+=(--force); fi
             if [ -n "$TOMA" ]; then args+=(--toma "$TOMA"); fi
             if [ -n "$ADELANTAR" ]; then args+=(--adelantar "$ADELANTAR"); fi
+            if [ -n "$REPETIR" ]; then args+=(--repetir "$REPETIR"); fi
           fi
           python bot.py "${args[@]}"
 
