@@ -39,7 +39,8 @@ Si algo falla, el bot avisa por Telegram y lo reintenta.
 
 ## Biblioteca de tomas
 `tools/make_clips.py` crea cada toma gratis en Spaces públicos de Hugging Face: **FLUX.3 klein** dibuja el fotograma
-inicial y **LTX-2.5** lo anima 10 s a 24 fps. Antes de guardarla comprueba que dure lo debido, que no tenga cortes, que la
+inicial (**Z-Image** en las de la lata de Monster, porque los programas de FLUX no admiten marcas registradas) y
+**LTX-2.5** lo anima 10 s a 24 fps. Antes de guardarla comprueba que dure lo debido, que no tenga cortes, que la
 cámara no se acerque y que los personajes dejen sitio a la frase.
 
 Las tomas se llaman `<personaje>-<escena>-<n>` (con la lata, `<personaje>-<escena>-monster-<n>`) y están en la publicación
@@ -102,5 +103,5 @@ rama `media`. Necesita el secreto `IG_ACCESS_TOKEN` (app de Meta con `instagram_
 *Preflight (no publica)* comprueba ese camino sin publicar nada.
 
 ## Licencias
-Los modelos (FLUX.3 klein y LTX-2.5) permiten el uso comercial a personas y empresas pequeñas y no reclaman derechos sobre
-los videos. Las tipografías de `fonts/` (Cormorant Garamond, Cinzel y EB Garamond) son SIL Open Font.
+Los modelos (FLUX.3 klein, Z-Image y LTX-2.5) permiten el uso comercial a personas y empresas pequeñas y no reclaman
+derechos sobre los videos. Monster es una marca registrada ajena: sale como un objeto más, sin relación con la empresa. Las tipografías de `fonts/` (Cormorant Garamond, Cinzel y EB Garamond) son SIL Open Font.
