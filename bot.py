@@ -63,14 +63,14 @@ def pick_item(args, quotes, state) -> plan.Item:
         seed = date.fromisoformat(args.date).toordinal() if args.date else len(used)
         quote = pick_quote(pool, used, seed)
         item = plan.Item(quote, plan.pick_personaje(quote.tema, seed), seed)
-    return plan.Item(item.quote, args.personaje, item.seed, item.monster) if args.personaje else item
+    return plan.Item(item.quote, args.personaje, item.seed) if args.personaje else item
 
 
 def pick_take(args, item: plan.Item, state) -> Path:
     if args.toma and args.toma.endswith(".mp4"):
         return Path(args.toma)
     lib = Library()
-    name = args.toma or args.repetir or choose(lib.takes(), plan.used_takes(state), item.personaje, item.quote.escena, item.monster)
+    name = args.toma or args.repetir or choose(lib.takes(), plan.used_takes(state), item.personaje, item.quote.escena)
     if not name:
         raise RuntimeError("La biblioteca no tiene ninguna toma: genera una con tools/make_clips.py.")
     return lib.fetch(f"{name}.mp4")

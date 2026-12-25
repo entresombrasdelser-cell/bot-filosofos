@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from . import state as st
 from .quotes import Quote, pick_quote
-from .scenes import MONSTER, PERSONAJES, parse
+from .scenes import PERSONAJES, parse
 
 
 @dataclass(frozen=True)
@@ -17,7 +17,6 @@ class Item:
     quote: Quote
     personaje: str
     seed: int
-    monster: bool = False  # con una lata de Monster (el caballero o el gato)
 
 
 def pick_personaje(tema: str, seed: int) -> str:
@@ -28,22 +27,16 @@ def pick_personaje(tema: str, seed: int) -> str:
 
 
 def upcoming(quotes: list[Quote], state: dict, count: int = 1) -> list[Item]:
-    """Los próximos `count` borradores, en orden y sin los que ya se adelantaron. La lata de Monster sale siempre que la
-    escena tenga una versión con ella, pero nunca en dos borradores seguidos."""
-    sent = st.entries(state)
-    used = [p["id"] for p in sent]
+    """Los próximos `count` borradores, en orden y sin los que ya se adelantaron."""
+    used = [p["id"] for p in st.entries(state)]
     early = {p["id"] for p in st.early(state)}
-    last = parse(sent[-1].get("toma", "")) if sent else None
-    monster = bool(last and last.monster)
     items = []
     while len(items) < count:
         seed = len(used)
         quote = pick_quote(quotes, used, seed)
-        personaje = pick_personaje(quote.tema, seed)
-        monster = not monster and (personaje, quote.escena) in MONSTER
         used.append(quote.id)
         if quote.id not in early:
-            items.append(Item(quote, personaje, seed, monster))
+            items.append(Item(quote, pick_personaje(quote.tema, seed), seed))
     return items
 
 
@@ -54,7 +47,7 @@ def resend(quotes: list[Quote], state: dict, toma: str) -> Item:
     take = parse(toma)
     if not quote or not take:
         raise RuntimeError(f"No consta ningún borrador enviado con la toma «{toma}».")
-    return Item(quote, take.personaje, 0, take.monster)
+    return Item(quote, take.personaje, 0)
 
 
 def used_takes(state: dict) -> list[str]:

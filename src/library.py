@@ -120,17 +120,16 @@ class Library:
         raise RuntimeError(f"No se pudo descargar {filename} de la biblioteca ({err}).")
 
 
-def rank(name: str, personaje: str, escena: str, monster: bool = False) -> tuple[int, bool, bool]:
-    """Cuánto se aleja una toma de lo que pide la frase. Lo que más pesa es la escena; luego, quién aparece y, por último,
-    si lleva la lata de Monster."""
+def rank(name: str, personaje: str, escena: str) -> tuple[int, bool]:
+    """Cuánto se aleja una toma de lo que pide la frase. Pesa más la escena que quién aparece."""
     t = parse(name)
     scenes = (escena, *AFINES[escena])
-    return (scenes.index(t.escena) if t.escena in scenes else len(scenes), t.personaje != personaje, t.monster != monster)
+    return (scenes.index(t.escena) if t.escena in scenes else len(scenes), t.personaje != personaje)
 
 
-def choose(takes: Iterable[str], used: list[str], personaje: str, escena: str, monster: bool = False) -> str | None:
+def choose(takes: Iterable[str], used: list[str], personaje: str, escena: str) -> str | None:
     """La mejor toma para una frase: que no haya salido hace poco, que sea de su escena y, a igualdad, la que nunca
     se ha usado (o hace más tiempo)."""
     last = {name: i for i, name in enumerate(used)}
     recent = set(used[-RECENT:])
-    return min(takes, key=lambda n: (n in recent, rank(n, personaje, escena, monster), last.get(n, -1), n), default=None)
+    return min(takes, key=lambda n: (n in recent, rank(n, personaje, escena), last.get(n, -1), n), default=None)

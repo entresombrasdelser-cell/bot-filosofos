@@ -58,7 +58,6 @@ STILL_SPACES = [
      {"mode_choice": "Distilled (4 steps)", "num_inference_steps": 4, "width": 576, "height": 1024}),
     ("mrfakename/Z-Image-Turbo", "/generate_image", {"num_inference_steps": 9}),
 ]
-NO_BRANDS = "black-forest-labs/"  # no admiten marcas registradas: las tomas con la lata de Monster ni se les piden
 
 # LTX-2.5: Space, función y segundos que reserva según los píxeles totales (ancho x alto x fotogramas); cuentan doble
 VIDEO_SPACES = [
@@ -123,8 +122,6 @@ def make_still(name: str) -> Path:
         values = {"prompt": still_prompt(name), "input_images": [], "seed": _seed(name) + attempt, "width": w,
                   "height": h, "randomize_seed": False, "guidance_scale": 1.0, "prompt_upsampling": False}
         for space, api, own in STILL_SPACES:
-            if parse(name).monster and space.startswith(NO_BRANDS):
-                continue
             try:
                 image = Image.open(_call(space, api, values | own, 300)).convert("RGB")
             except QuotaError as e:
@@ -205,26 +202,26 @@ def make_take(name: str, still: Path, left: float, big: bool = False) -> Path:
 
 def missing(lib: Library, ahead: int = AHEAD) -> list[str]:
     """Tomas que faltan para los próximos borradores, por orden de urgencia. Si ya hay un fotograma sin animar de esa
-    combinación (personaje, escena, con o sin lata de Monster), se aprovecha."""
+    combinación de personaje y escena, se aprovecha."""
     state = st.load_state(ROOT / "published.json")
     used = set(plan.used_takes(state))
     takes, stills = lib.takes(), lib.stills()
     free = sorted(takes - used)
     half = sorted(stills - takes - used, key=lambda n: -parse(n).n)  # antes los últimos: llevan los textos actuales
-    known = takes | stills | used
+    known = takes | stills | {n for n in used if parse(n)}
     out = []
     for item in plan.upcoming(load_quotes(ROOT / "frases.csv"), state, ahead):
-        combo = (item.personaje, item.quote.escena, item.monster)
-        ready = next((n for n in free if parse(n)[:3] == combo), None)
+        combo = (item.personaje, item.quote.escena)
+        ready = next((n for n in free if parse(n)[:2] == combo), None)
         if ready:
             free.remove(ready)
             continue
-        name = next((n for n in half if parse(n)[:3] == combo), None)
+        name = next((n for n in half if parse(n)[:2] == combo), None)
         if name:
             half.remove(name)
         else:
-            n = 1 + max((parse(k).n for k in known if parse(k)[:3] == combo), default=0)
-            name = f"{item.personaje}-{item.quote.escena}{'-monster' if item.monster else ''}-{n}"
+            n = 1 + max((parse(k).n for k in known if parse(k)[:2] == combo), default=0)
+            name = f"{combo[0]}-{combo[1]}-{n}"
             known.add(name)
         out.append(name)
     return out

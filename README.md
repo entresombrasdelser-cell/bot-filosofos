@@ -13,9 +13,6 @@ y publicas. Todo gratis: GitHub Actions (repo público = minutos ilimitados), Hu
 - **La escena se adapta a la frase** (columna `escena`): combate, demonios, asedio a un castillo, fogata, heridos tras la
   batalla, camino o vigilia/ritual. **Cada video es una sola toma continua**, generada entera de una vez: sin cortes, sin
   trozos pegados y sin fotogramas inventados.
-- **Con una lata de Monster** (la negra sin azúcar: su logo verde se reconoce mejor), que bebe el caballero o su gato: sale en las escenas de descanso
-  —hoguera, tras la batalla y mirando el asedio—, en 1 de cada 5 videos más o menos y nunca dos días seguidos. Se cambia
-  en `MONSTER` (`src/scenes.py`).
 - La frase emerge palabra a palabra en el cielo libre sobre los personajes: el montaje mide dónde empiezan y ajusta la
   letra para no taparlos nunca. Debajo van el autor, la obra y la marca de agua **@entresombrasdelser** (`HANDLE` en
   `src/text.py`).
@@ -39,18 +36,16 @@ Si algo falla, el bot avisa por Telegram y lo reintenta.
 
 ## Biblioteca de tomas
 `tools/make_clips.py` crea cada toma gratis en Spaces públicos de Hugging Face: **FLUX.3 klein** dibuja el fotograma
-inicial (**Z-Image** en las de la lata de Monster, porque los programas de FLUX no admiten marcas registradas) y
-**LTX-2.5** lo anima 10 s a 24 fps. Antes de guardarla comprueba que dure lo debido, que no tenga cortes, que la
-cámara no se acerque y que los personajes dejen sitio a la frase.
+inicial (si falla, FLUX.2 klein o Z-Image) y **LTX-2.5** lo anima 10 s a 24 fps. Antes de guardarla comprueba que dure lo
+debido, que no tenga cortes, que la cámara no se acerque y que los personajes dejen sitio a la frase.
 
 Generar 20 s de una vez no cabe en el cupo diario gratuito, así que `src/loop.py` alarga cada toma al montarla. Si acaba
 casi como empieza, la repite y funde el final con el principio siguiendo el movimiento; si los personajes han cambiado de
 sitio, la recorre de vuelta. En los dos casos sin ningún salto. Antes, `src/sharp.py` limpia y amplía la toma combinando
 cada fotograma con sus vecinos, para que se vea más nítida.
 
-Las tomas se llaman `<personaje>-<escena>-<n>` (con la lata, `<personaje>-<escena>-monster-<n>`) y están en la publicación
-(*Releases*) **`tomas`**; las revisadas a mano, en `assets/tomas/`. Un `.jpg` sin `.mp4` es un fotograma que aún falta
-animar. Para no usar más una toma, bórrala de ahí.
+Las tomas se llaman `<personaje>-<escena>-<n>` y están en la publicación (*Releases*) **`tomas`**; las revisadas a mano,
+en `assets/tomas/`. Un `.jpg` sin `.mp4` es un fotograma que aún falta animar. Para no usar más una toma, bórrala de ahí.
 
 `clips.yml` hace una toma por ejecución y dos al día como mucho, y para cuando los próximos 7 borradores ya tienen la suya.
 Si la de hoy aún falta, el bot lo intenta una última vez antes de las 22:00; si no hay suerte, usa la más parecida que haya.
@@ -115,4 +110,4 @@ rama `media`. Necesita el secreto `IG_ACCESS_TOKEN` (app de Meta con `instagram_
 
 ## Licencias
 Los modelos (FLUX.3 klein, Z-Image y LTX-2.5) permiten el uso comercial a personas y empresas pequeñas y no reclaman
-derechos sobre los videos. Monster es una marca registrada ajena: sale como un objeto más, sin relación con la empresa. Las tipografías de `fonts/` (Cormorant Garamond, Cinzel y EB Garamond) son SIL Open Font.
+derechos sobre los videos. Las tipografías de `fonts/` (Cormorant Garamond, Cinzel y EB Garamond) son SIL Open Font.
