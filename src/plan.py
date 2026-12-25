@@ -28,23 +28,25 @@ def pick_personaje(tema: str, seed: int) -> str:
 
 
 def upcoming(quotes: list[Quote], state: dict, count: int = 1) -> list[Item]:
-    """Los próximos `count` borradores, en orden. La lata de Monster sale siempre que la escena tenga una versión con
-    ella, pero nunca en dos borradores seguidos."""
-    used = [p["id"] for p in state["published"]]
+    """Los próximos `count` borradores, en orden y sin los que ya se adelantaron. La lata de Monster sale siempre que la
+    escena tenga una versión con ella, pero nunca en dos borradores seguidos."""
     sent = st.entries(state)
+    used = [p["id"] for p in sent]
+    early = {p["id"] for p in st.early(state)}
     last = parse(sent[-1].get("toma", "")) if sent else None
     monster = bool(last and last.monster)
     items = []
-    for _ in range(count):
+    while len(items) < count:
         seed = len(used)
         quote = pick_quote(quotes, used, seed)
         personaje = pick_personaje(quote.tema, seed)
         monster = not monster and (personaje, quote.escena) in MONSTER
-        items.append(Item(quote, personaje, seed, monster))
         used.append(quote.id)
+        if quote.id not in early:
+            items.append(Item(quote, personaje, seed, monster))
     return items
 
 
 def used_takes(state: dict) -> list[str]:
     """Tomas ya enviadas, de la más antigua a la más reciente."""
-    return [p["toma"] for p in st.entries(state) if p.get("toma")]
+    return [p["toma"] for p in [*st.entries(state), *st.early(state)] if p.get("toma")]

@@ -84,6 +84,9 @@ Variable opcional `BOT_TZ` (por defecto `America/Santiago`).
 Para recibir uno ahora mismo: **Actions → Borrador diario (Telegram) → Run workflow**, desmarcando *Solo generar el
 video* y marcando *Enviar ahora mismo*. Cuenta como el borrador de hoy.
 
+Para recibir uno de más sin tocar el de las 22:00, desmarca *Solo generar el video* y escribe en *Mandar ya, como extra*
+qué número de los próximos quieres (1 = el siguiente). Cuando llegue su día ya no se repite.
+
 ## Probar en local
 ```bash
 python bot.py --dry-run                                     # output/AAAA-MM-DD.mp4, sin enviar ni registrar

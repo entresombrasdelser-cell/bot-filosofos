@@ -37,19 +37,20 @@ def _call(token: str, method: str, **kwargs) -> dict:
 
 
 def send_draft(token: str, chat_id: str, video: Path, title: str, caption: str, duration: int,
-               silent: bool = False) -> None:
+               silent: bool = False) -> int:
     """Manda el video (con miniatura de un fotograma con la frase) y, aparte, la descripción en un
-    bloque que se copia con un toque."""
+    bloque que se copia con un toque. Devuelve el número de mensaje que Telegram le dio al video."""
     with tempfile.TemporaryDirectory() as tmp:
         thumb = Path(tmp) / "thumb.jpg"
         render_poster(video, thumb, at=duration * 0.7)  # con la frase ya completa
         Image.open(thumb).resize((180, 320), Image.LANCZOS).save(thumb, quality=90)
         with open(video, "rb") as v, open(thumb, "rb") as t:
-            _call(token, "sendVideo",
-                  data={"chat_id": chat_id, "caption": title, "duration": duration,
-                        "width": 1080, "height": 1920, "supports_streaming": "true",
-                        "disable_notification": "true" if silent else "false"},
-                  files={"video": (video.name, v, "video/mp4"), "thumbnail": ("thumb.jpg", t, "image/jpeg")})
+            sent = _call(token, "sendVideo",
+                         data={"chat_id": chat_id, "caption": title, "duration": duration,
+                               "width": 1080, "height": 1920, "supports_streaming": "true",
+                               "disable_notification": "true" if silent else "false"},
+                         files={"video": (video.name, v, "video/mp4"), "thumbnail": ("thumb.jpg", t, "image/jpeg")})
     _call(token, "sendMessage",
           json={"chat_id": chat_id, "parse_mode": "HTML", "text": f"<pre>{html.escape(caption)}</pre>",
                 "disable_notification": True})  # el aviso ya lo da el video
+    return sent["message_id"]

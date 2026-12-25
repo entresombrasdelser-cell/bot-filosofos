@@ -8,6 +8,7 @@ Uso:
     python bot.py --dry-run --format image     # solo la imagen 1080x1350
     python bot.py                              # borrador a Telegram, si toca (espera a las 22:00 si falta poco)
     python bot.py --force                      # borrador a Telegram ahora mismo (cuenta como el de hoy)
+    python bot.py --adelantar 3                # manda ya el tercero de los próximos, además del de hoy
     python bot.py --publish                    # publica directamente en Instagram, con música propia
 """
 from __future__ import annotations
@@ -51,7 +52,7 @@ def build_caption(q) -> str:
 def pick_item(args, quotes, state) -> plan.Item:
     """Lo siguiente del plan o, en las pruebas, una frase que cumpla los filtros."""
     if not (args.theme or args.escena or args.date):
-        item = plan.upcoming(quotes, state)[0]
+        item = plan.upcoming(quotes, state, args.adelantar or 1)[-1]
     else:
         pool = [q for q in quotes if (not args.theme or q.tema == args.theme)
                 and (not args.escena or q.escena == args.escena)]
@@ -76,6 +77,8 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true", help="solo genera el archivo en output/")
     ap.add_argument("--force", action="store_true", help="manda el borrador ahora, aunque no sea la hora o ya se mandó")
+    ap.add_argument("--adelantar", type=int, metavar="N", help="manda ahora el borrador nº N de los próximos (1 = el "
+                    "siguiente), como extra: el de las 22:00 sale igual y este ya no se repite")
     ap.add_argument("--publish", action="store_true",
                     help="publica directamente en Instagram (con música propia) en vez de mandar el borrador")
     ap.add_argument("--preflight", action="store_true",
@@ -90,6 +93,8 @@ def main() -> int:
     args = ap.parse_args()
 
     to_instagram = args.publish or args.preflight
+    if args.adelantar is not None and (args.adelantar < 1 or to_instagram or args.theme or args.escena or args.date):
+        ap.error("--adelantar va de 1 en adelante, solo para Telegram y sin elegir otra frase")
     tg_token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
     if not args.dry_run and not to_instagram:
@@ -103,7 +108,7 @@ def main() -> int:
     quotes = load_quotes(CSV_PATH)
     state = st.load_state(STATE_PATH)
     day, send_at = schedule.local_now().date(), 0.0
-    if not (args.dry_run or args.force or args.preflight):
+    if not (args.dry_run or args.force or args.preflight or args.adelantar):
         turn = schedule.next_turn(schedule.local_now(), st.last_published_date(state))
         if turn.wait > MAX_WAIT:
             print(f"Nada que mandar ahora: el próximo borrador es el del {turn.day:%d/%m} a las 22:00.")
@@ -138,12 +143,14 @@ def main() -> int:
         time.sleep(send_at - time.time())
 
     if not to_instagram:
-        title = (f"Borrador del {day:%d/%m} — {quote.autor}\n"
+        which = "Borrador extra" if args.adelantar else f"Borrador del {day:%d/%m}"
+        title = (f"{which} — {quote.autor}\n"
                  "Al subirlo: añade la música, activa «Etiqueta de IA» y pega la descripción:")
         night = schedule.local_now().hour < 8  # de madrugada, sin sonido
-        telegram.send_draft(tg_token, chat_id, ROOT / out, title, build_caption(quote), round(duration), silent=night)
-        st.record(STATE_PATH, state, quote.id, quote.autor, day, "borrador", toma)
-        print("Borrador enviado a Telegram.")
+        number = telegram.send_draft(tg_token, chat_id, ROOT / out, title, build_caption(quote), round(duration),
+                                     silent=night)
+        st.record(STATE_PATH, state, quote.id, quote.autor, day, "borrador", toma, item.seed, ahead=bool(args.adelantar))
+        print(f"Borrador enviado a Telegram (mensaje {number}).")
         return 0
 
     token = os.environ.get("IG_ACCESS_TOKEN", "").strip()
@@ -170,7 +177,7 @@ def main() -> int:
         media_id = publish.publish_reel(token, user_id, url, build_caption(quote))
     else:
         media_id = publish.publish_image(token, user_id, url, build_caption(quote))
-    st.record(STATE_PATH, state, quote.id, quote.autor, day, media_id, toma)
+    st.record(STATE_PATH, state, quote.id, quote.autor, day, media_id, toma, item.seed)
     print(f"Publicado en Instagram (media {media_id}).")
     return 0
 

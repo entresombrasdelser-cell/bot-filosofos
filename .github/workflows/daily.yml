@@ -23,6 +23,10 @@ on:
         description: "Toma de fondo concreta, p. ej. caballero-fogata-1 (opcional)"
         type: string
         default: ""
+      adelantar:
+        description: "Mandar ya, como extra, el borrador nº N de los próximos (1 = el siguiente)"
+        type: string
+        default: ""
       programado:
         description: "Uso interno: dejar armado el envío de las 22:00"
         type: boolean
@@ -134,12 +138,14 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
           FORCE: ${{ inputs.force }}
           TOMA: ${{ inputs.toma }}
+          ADELANTAR: ${{ inputs.adelantar }}
         run: |
           args=()
           if [ "$MANUAL" = "true" ]; then
             if [ "$DRY_RUN" = "true" ]; then args+=(--dry-run); fi
             if [ "$FORCE" = "true" ]; then args+=(--force); fi
             if [ -n "$TOMA" ]; then args+=(--toma "$TOMA"); fi
+            if [ -n "$ADELANTAR" ]; then args+=(--adelantar "$ADELANTAR"); fi
           fi
           python bot.py "${args[@]}"
 
@@ -157,7 +163,7 @@ jobs:
           fi
 
       - name: Armar el de mañana y preparar las próximas tomas
-        if: steps.registro.outputs.enviado == 'true'
+        if: steps.registro.outputs.enviado == 'true' && !inputs.adelantar # un extra no mueve el de las 22:00
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
