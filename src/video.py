@@ -35,8 +35,13 @@ GRADES = {
 
 def subject_top(video: Path) -> float:
     """Altura (0-1) a la que empiezan los personajes en el momento en que más suben."""
-    top = min(subject_tops(video))
-    return top if top > 0.2 else 0.45  # un cielo lleno de ramas engaña al detector: posición habitual
+    tops = subject_tops(video)
+    usual = float(np.median(tops))
+    while tops[0] < usual - 0.12:  # las tomas empiezan en reposo: si solo "suben" al principio, es el fondo (un castillo)
+        tops.pop(0)
+    if min(tops) > 0.2:
+        return min(tops)
+    return usual if usual > 0.2 else 0.45  # un cielo lleno de ramas engaña al detector: posición habitual
 
 
 def sky_light(video: Path) -> float:

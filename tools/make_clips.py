@@ -209,7 +209,8 @@ def missing(lib: Library, ahead: int = AHEAD) -> list[str]:
     state = st.load_state(ROOT / "published.json")
     used = set(plan.used_takes(state))
     takes, stills = lib.takes(), lib.stills()
-    free, half = sorted(takes - used), sorted(stills - takes - used)
+    free = sorted(takes - used)
+    half = sorted(stills - takes - used, key=lambda n: -parse(n).n)  # antes los últimos: llevan los textos actuales
     known = takes | stills | used
     out = []
     for item in plan.upcoming(load_quotes(ROOT / "frases.csv"), state, ahead):
