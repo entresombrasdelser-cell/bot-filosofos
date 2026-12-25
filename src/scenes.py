@@ -309,53 +309,56 @@ SCENES = {
 
 # ------------------------------------------------------------------ con una lata de Monster
 # (personaje, escena) -> versiones (fotograma, movimiento), que se van turnando. Solo en escenas de descanso: en las de
-# oración y combate no pega. Cuándo toca una de estas lo decide src/plan.py.
+# oración y combate no pega. Cuándo toca una de estas lo decide src/plan.py. El encuadre es más cercano que en el resto:
+# si la lata se ve pequeña, al animarla el logo se queda en tres rayas.
 
-CAMPFIRE = "A small campfire of burning logs glows on the ground."
-SIP = ("The knight slowly lifts the {can} can to his lips, takes one long calm sip and lowers it again to his knee, "
-       "breathing out. The can is rigid metal and keeps its exact shape and design in his hand.")
+NEAR = ("Vertical 9:16 medium shot with immense negative space above. The characters are close to the camera, large, sharp "
+        "and richly detailed, but low in the picture: they fill the lower half of the frame, and the top of the tallest head "
+        "stays just below the middle of the picture. The entire upper half of the picture is only {sky}: dark, soft and "
+        "empty.")
+HOLD = "in his gauntleted hand in front of his chest, the can large in the picture and its logo facing the camera"
+LICK = ("In the foreground, close to the camera, on a low flat stone, stands {can}, large in the picture, its logo facing the "
+        "camera. Next to it, crouched on its four paws on the stone and leaning its head over the can with its muzzle at the "
+        "rim to drink from it, is {cat}.")
+FIRE_BEHIND = "sits by a small campfire of burning logs, smaller in the picture, watching the cat"
+KEEP = ("The can is rigid metal, and the logo printed on it, three jagged claw marks like a letter M, stays sharp and "
+        "unchanged.")
+SIP = ("The knight slowly lifts the {can} can to his lips, takes one long calm sip and lowers it again in front of his chest, "
+       f"breathing out. {KEEP}")
 LAP = ("laps the drink from the top of the {can} can with small quick licks of its pink tongue, pauses to lick its nose, and "
-       "goes back to lapping. It stays crouched on its four paws. The can stands still on the stone and keeps its exact "
-       "shape and design.")
+       f"goes back to lapping. It stays crouched on its four paws and the can stands still on the stone. {KEEP}")
 MONSTER = {
     ("caballero", "asedio"): [(
-        f"Seen from the side, {K_FACE}, sits on a rock on a hilltop, one forearm resting on his knee, holding {CAN_WHITE} "
-        f"in his gauntleted hand, the logo clearly visible. Right beside him, looking the same way, sits {KC}. They calmly "
-        "watch a huge black medieval castle under siege far away in the valley: fires on its walls, siege towers and "
-        "hundreds of tiny torches of an advancing army.",
+        f"Seen from the side and from the waist up, {K_FACE}, sits on a hilltop, holding {CAN_WHITE} {HOLD}. Close beside "
+        f"him, on a rock, looking the same way, sits {KC}. They calmly watch a huge black medieval castle under siege far "
+        "away in the valley: fires on its walls, siege towers and hundreds of tiny torches of an advancing army.",
         f"{SIP.format(can='white')} His hair and cape move in the wind. The armored black cat remains sitting beside him, "
         "turning its ears and moving the tip of its tail. Far away burning arrows fly in slow arcs over the castle walls, "
         "fires flare up and the torches of the army advance like a river of light."),
     ],
     ("caballero", "fogata"): [(
-        f"{CAMPFIRE} On one side of it sits {K_FACE}, his longsword resting beside him, looking down at his cat with quiet "
-        f"affection. Next to him, on a low flat stone away from the fire, stands {CAN_BLACK}, the logo clearly visible. "
-        f"Crouched on its four paws at the stone, leaning its head over the can with its muzzle at the rim to drink from it, "
-        f"is {KC}.",
-        f"The armored black cat {LAP.format(can='black')} The knight watches it, breathing slowly, with a faint smile. The "
-        "campfire crackles and warm light dances over the black armor. Sparks rise from the fire and fade in the dark."),
+        f"{LICK.format(can=CAN_BLACK, cat=KC)} A few steps behind them, {K_FACE}, {FIRE_BEHIND} with quiet affection.",
+        f"The armored black cat {LAP.format(can='black')} Behind it, the knight watches it, breathing slowly, with a faint "
+        "smile. The campfire crackles and warm light dances over the black armor. Sparks rise from the fire and fade in the "
+        "dark."),
         (
-        f"{CAMPFIRE} Beside it sits {K_FACE}, one forearm resting on his knee, holding {CAN_WHITE} in his gauntleted hand, "
-        "the logo clearly visible, his longsword resting beside him. Curled up close to him, warm firelight on its fur and "
-        f"armor, lies {KC}.",
+        f"A small campfire of burning logs glows on the ground. Beside it, seen from the waist up, sits {K_FACE}, holding "
+        f"{CAN_WHITE} {HOLD}. Curled up against him, warm firelight on its fur and armor, lies {KC}.",
         f"{SIP.format(can='white')} He looks into the flames. The armored black cat remains lying down, breathing calmly, "
         "flicks an ear and slowly blinks. The campfire crackles, warm light dances over the black armor, sparks rise and "
         "fade in the dark."),
     ],
     ("caballero", "heridos"): [(
-        f"After the battle, {K_FACE}, sits on the ground leaning back against a broken cart, exhausted, the black armor dented "
-        f"and cracked with dark dried blood on one shoulder, one forearm resting on his raised knee, holding {CAN_BLACK} in "
-        "his gauntleted hand, the logo clearly visible. His longsword is planted in the ground beside him. Leaning against "
-        f"his leg and looking up at him, sits {KC}, its small cloak torn.",
+        f"After the battle, seen from the waist up, {K_FACE}, sits leaning back against a broken cart, exhausted, the black "
+        f"armor dented and cracked with dark dried blood on one shoulder, holding {CAN_BLACK} {HOLD}. Leaning against his "
+        f"side and looking up at him, sits {KC}, its small cloak torn.",
         f"{SIP.format(can='black')} He breathes heavily, his breath turning to vapour in the cold air. The armored black cat "
-        "remains sitting against his leg, looks up at him and slowly blinks. His torn cape moves in the wind."),
+        "remains sitting against his side, looks up at him and slowly blinks. His torn cape moves in the wind."),
     ],
     ("mago", "fogata"): [(
-        f"{CAMPFIRE} On one side of it sits {W}, looking down at his cat with amusement. Next to him, on a low flat stone away "
-        f"from the fire, stands {CAN_WHITE}, the logo clearly visible. Crouched on its four paws at the stone, leaning its "
-        f"head over the can with its muzzle at the rim to drink from it, is {WC}.",
-        f"The black cat {LAP.format(can='white')} The old wizard watches it, breathing slowly, and strokes his beard. The "
-        "campfire crackles and warm light dances over his face. Sparks rise from the fire and fade in the dark."),
+        f"{LICK.format(can=CAN_WHITE, cat=WC)} A few steps behind them, {W}, {FIRE_BEHIND} with amusement.",
+        f"The black cat {LAP.format(can='white')} Behind it, the old wizard watches it, breathing slowly, and strokes his "
+        "beard. The campfire crackles and warm light dances over his face. Sparks rise from the fire and fade in the dark."),
     ],
 }
 
@@ -390,7 +393,8 @@ def _texts(name: str) -> tuple[dict, tuple[str, str], tuple[str, str]]:
 
 def still_prompt(name: str) -> str:
     sc, who, where = _texts(name)
-    return f"{FRAMING.format(sky=sc['sky'])} {who[0]} The scene takes place at night {where[0]}. {LOOK}"
+    framing = NEAR if parse(name).monster else FRAMING
+    return f"{framing.format(sky=sc['sky'])} {who[0]} The scene takes place at night {where[0]}. {LOOK}"
 
 
 def motion_prompt(name: str) -> str:
