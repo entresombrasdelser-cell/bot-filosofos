@@ -217,6 +217,13 @@
       "autor": "Miguel de Unamuno",
       "media_id": "borrador",
       "toma": "ambos-fogata-1"
+    },
+    {
+      "id": "2b271399bf83",
+      "date": "2026-12-27",
+      "autor": "Carl Gustav Jung",
+      "media_id": "borrador",
+      "toma": "caballero-vigilia-1"
     }
   ]
 }
