@@ -238,6 +238,13 @@
       "autor": "Fiódor Dostoyevski",
       "media_id": "borrador",
       "toma": "ambos-fogata-1"
+    },
+    {
+      "id": "19e01235258e",
+      "date": "2026-12-30",
+      "autor": "Arthur Schopenhauer",
+      "media_id": "borrador",
+      "toma": "ambos-fogata-1"
     }
   ]
 }
