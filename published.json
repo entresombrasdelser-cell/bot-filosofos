@@ -245,6 +245,13 @@
       "autor": "Arthur Schopenhauer",
       "media_id": "borrador",
       "toma": "ambos-fogata-1"
+    },
+    {
+      "id": "611d01126ce3",
+      "date": "2026-12-31",
+      "autor": "Baruch Spinoza",
+      "media_id": "borrador",
+      "toma": "caballero-asedio-1"
     }
   ]
 }
